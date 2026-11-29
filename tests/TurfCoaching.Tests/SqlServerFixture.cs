@@ -1,13 +1,16 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using TurfCoaching.Web.Data;
+using TurfCoaching.Web.Domain.Entities;
 using TurfCoaching.Web.Infrastructure;
+using TurfCoaching.Web.Infrastructure.Auth;
 using TurfCoaching.Web.Infrastructure.Notifications;
 using TurfCoaching.Web.Services;
 
@@ -22,6 +25,7 @@ public sealed class SqlServerFixture : IAsyncLifetime
 {
     public static readonly string? BaseConnection = Environment.GetEnvironmentVariable("TURF_TEST_SQL");
     public string ConnectionString { get; private set; } = "";
+    public const string TestJwtKey = "test-signing-key-that-is-long-enough-1234567890";
     public bool Available => !string.IsNullOrWhiteSpace(BaseConnection);
 
     public async Task InitializeAsync()
@@ -66,6 +70,11 @@ public sealed class SqlServerFixture : IAsyncLifetime
         services.AddScoped<AttendanceService>();
         services.AddScoped<NotificationService>();
         services.AddScoped<ReportService>();
+        services.AddScoped<UserAdminService>();
+        services.Configure<JwtOptions>(o => o.Key = TestJwtKey);
+        services.AddSingleton<IPasswordHasher<AppUser>, PasswordHasher<AppUser>>();
+        services.AddSingleton<JwtTokenService>();
+        services.AddScoped<AuthService>();
         services.AddSingleton<FakeEmailProvider>();
         services.AddSingleton<IEmailProvider>(sp => sp.GetRequiredService<FakeEmailProvider>());
         services.AddSingleton<IWhatsAppProvider, FakeWhatsAppProvider>();

@@ -25,7 +25,7 @@ dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Server=localhost;
 ```
 
 ```bash
-dotnet user-secrets set "SeedOwner:Password" "<choose a strong password>"
+dotnet user-secrets set "Jwt:Key" "<random string, at least 32 characters>"
 ```
 
 ```bash
@@ -36,14 +36,43 @@ dotnet ef database update
 dotnet run
 ```
 
-In Development, migrations are applied automatically on startup (`Database:ApplyMigrationsOnStartup`). The first
-start creates the roles and, if there are no users yet, the owner account `SeedOwner:Email` (`owner@turf.local` in
-Development). If `SeedOwner:Password` is not set, a random password is generated and written to the log once.
-Public self-registration is disabled; the Owner creates staff accounts under **Settings → Users**.
+In Development, migrations are applied automatically on startup (`Database:ApplyMigrationsOnStartup`), and if
+`Jwt:Key` is not set a temporary key is generated (everyone is signed out when the app restarts).
 
-Production: set `ConnectionStrings__DefaultConnection`, `SeedOwner__Email`, `SeedOwner__Password` and provider
-secrets as environment variables. Apply migrations as a deployment step (`dotnet ef database update`, or generate a
-script with `dotnet ef migrations script --idempotent`). Never commit credentials.
+### First login
+
+When the `Users` table is empty, the first start creates one Owner account:
+
+| User name | Password |
+|---|---|
+| `admin` | `Admin@123` |
+
+You must change this password at the first login; no page opens until you do. Then create staff accounts under
+**Settings → Users**. Public self-registration is disabled.
+
+Production: set `ConnectionStrings__DefaultConnection`, `Jwt__Key` and provider secrets as environment variables
+(the app refuses to start without `Jwt__Key`). Apply migrations as a deployment step (`dotnet ef database update`,
+or generate a script with `dotnet ef migrations script --idempotent`), log in as `admin` straight away and change the
+password. Never commit credentials.
+
+## Authentication & authorization (JWT)
+
+* **Users table**: logins are stored in `dbo.Users` (user name, full name, role, active flag, lockout, security
+  stamp). Login checks the user name and password against this table only. Passwords are stored as salted
+  PBKDF2 hashes (`PasswordHash`), never in plain text, and hashes are masked in the audit log.
+* **JWT**: after a successful login the server issues a signed JWT (HMAC-SHA256, 8-hour expiry) holding the user id,
+  name, role and security stamp. The browser keeps it in an `HttpOnly`, `SameSite=Strict` cookie (`turf_auth`), so
+  page scripts cannot read it. The JWT bearer handler validates the signature, issuer, audience and expiry on every
+  request; an `Authorization: Bearer` header is accepted too.
+* **Revocation**: every request re-checks that the user still exists, is active and has the same security stamp. A
+  password change, password reset, role change or deactivation therefore ends the user's existing sessions. Open
+  Blazor connections are re-checked every 5 minutes.
+* **Protection**: 5 failed attempts lock the account for 15 minutes. A password needs at least 8 characters with
+  upper case, lower case, a digit and a symbol. Return URLs are restricted to local paths.
+* **Authorization**: role policies (below) are enforced on pages and again inside the services. Every policy also
+  requires that any forced password change has been completed.
+* Settings (`Jwt` section): `Issuer`, `Audience`, `ExpiryHours`, `MaxFailedAttempts`, `LockoutMinutes`; `Key` must
+  come from user-secrets or the environment.
 
 ### Migrations
 

@@ -1,5 +1,4 @@
 using System.Text.Json;
-using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Metadata;
@@ -7,11 +6,12 @@ using TurfCoaching.Web.Domain.Entities;
 
 namespace TurfCoaching.Web.Data;
 
-public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options) : IdentityDbContext<ApplicationUser>(options)
+public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options) : DbContext(options)
 {
     /// <summary>User name stamped on audit metadata. Set by <see cref="IAppDbContextFactory"/>.</summary>
     public string CurrentUserName { get; set; } = "system";
 
+    public DbSet<AppUser> Users => Set<AppUser>();
     public DbSet<ActivityCategory> ActivityCategories => Set<ActivityCategory>();
     public DbSet<CategoryDetailField> CategoryDetailFields => Set<CategoryDetailField>();
     public DbSet<Activity> Activities => Set<Activity>();
@@ -137,12 +137,21 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
         nameof(IAuditable.ModifiedBy), nameof(IConcurrencyVersioned.Version)
     ];
 
+    private static readonly HashSet<string> SecretProps = [nameof(AppUser.PasswordHash), nameof(AppUser.SecurityStamp)];
+
     private static Dictionary<string, object?> CaptureChanges(EntityEntry entry)
     {
         var changes = new Dictionary<string, object?>();
         foreach (var p in entry.Properties)
         {
             if (MetadataProps.Contains(p.Metadata.Name) || p.Metadata.IsPrimaryKey()) continue;
+            if (SecretProps.Contains(p.Metadata.Name))
+            {
+                // Never write password hashes or security stamps into the audit log.
+                if (entry.State != EntityState.Modified || p.IsModified && !Equals(p.OriginalValue, p.CurrentValue))
+                    changes[p.Metadata.Name] = "***";
+                continue;
+            }
             switch (entry.State)
             {
                 case EntityState.Added:

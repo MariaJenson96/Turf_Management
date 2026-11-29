@@ -11,6 +11,15 @@ internal static class CodeColumn
         => p.HasMaxLength(20).HasComputedColumnSql($"'{prefix}' + RIGHT('00000' + CAST([Id] AS varchar(10)), 5)", stored: true);
 }
 
+public class AppUserConfig : IEntityTypeConfiguration<AppUser>
+{
+    public void Configure(EntityTypeBuilder<AppUser> b)
+    {
+        b.ToTable("Users");
+        b.HasIndex(x => x.UserName).IsUnique();
+    }
+}
+
 public class ActivityCategoryConfig : IEntityTypeConfiguration<ActivityCategory>
 {
     public void Configure(EntityTypeBuilder<ActivityCategory> b)

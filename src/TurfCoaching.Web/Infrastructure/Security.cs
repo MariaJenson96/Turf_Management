@@ -32,7 +32,9 @@ public static class Policies
 
     public static void Register(AuthorizationOptions o)
     {
-        void Add(string name, params string[] roles) => o.AddPolicy(name, p => p.RequireAuthenticatedUser().RequireRole(roles));
+        // Every policy also requires that a forced password change has been completed.
+        void Add(string name, params string[] roles) => o.AddPolicy(name, p => p.RequireAuthenticatedUser().RequireRole(roles)
+            .RequireAssertion(ctx => !ctx.User.HasClaim(Auth.AuthClaims.MustChangePassword, "1")));
         Add(FinanceView, Roles.Owner, Roles.Admin, Roles.Finance, Roles.FrontDesk);
         Add(FinanceEdit, Roles.Owner, Roles.Admin, Roles.Finance);
         Add(StudentsView, Roles.All);

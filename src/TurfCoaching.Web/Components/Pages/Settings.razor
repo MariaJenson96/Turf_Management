@@ -24,53 +24,60 @@
         <section class="panel">
             <div class="panel-head"><h2>Add user</h2></div>
             <div class="d-flex flex-wrap gap-2 align-items-end">
-                <div><label class="form-label small mb-0">Email</label><input type="email" class="form-control form-control-sm" @bind="newEmail" /></div>
-                <div><label class="form-label small mb-0">Initial password</label><input type="password" class="form-control form-control-sm" @bind="newPassword" autocomplete="new-password" /></div>
+                <div><label class="form-label small mb-0">User name</label><input class="form-control form-control-sm" @bind="newUserName" autocomplete="off" /></div>
+                <div><label class="form-label small mb-0">Full name</label><input class="form-control form-control-sm" @bind="newFullName" /></div>
                 <div>
-                    <label class="form-label small mb-0 d-block">Roles</label>
-                    @foreach (var r in Roles.All)
-                    {
-                        <div class="form-check form-check-inline">
-                            <input class="form-check-input" type="checkbox" id="nr-@r" checked="@newRoles.Contains(r)" @onchange="e => Toggle(newRoles, r, (bool)e.Value!)" />
-                            <label class="form-check-label small" for="nr-@r">@r</label>
-                        </div>
-                    }
+                    <label class="form-label small mb-0">Role</label>
+                    <select class="form-select form-select-sm" @bind="newRole">
+                        @foreach (var r in Roles.All) { <option value="@r">@r</option> }
+                    </select>
                 </div>
+                <div><label class="form-label small mb-0">Temporary password</label><input type="password" class="form-control form-control-sm" @bind="newPassword" autocomplete="new-password" /></div>
                 <button class="btn btn-success btn-sm" @onclick="CreateUser">Create</button>
             </div>
+            <div class="form-text">@TurfCoaching.Web.Infrastructure.Auth.PasswordPolicy.Description The user must change it at first login. Passwords are stored only as salted hashes.</div>
         </section>
         <section class="panel p-0">
             <table class="table table-sm align-middle mb-0 data-table">
-                <thead><tr><th>User</th><th>Roles</th><th>Status</th><th></th></tr></thead>
+                <thead><tr><th>User name</th><th>Full name</th><th>Role</th><th>Status</th><th>Last login</th><th></th></tr></thead>
                 <tbody>
                     @foreach (var u in users)
                     {
                         <tr>
-                            <td class="fw-semibold">@u.Email</td>
+                            <td class="fw-semibold">@u.UserName</td>
+                            <td>@u.FullName</td>
                             <td>
                                 @if (editUser == u.Id)
                                 {
-                                    @foreach (var r in Roles.All)
-                                    {
-                                        <div class="form-check form-check-inline">
-                                            <input class="form-check-input" type="checkbox" id="er-@r" checked="@editRoles.Contains(r)" @onchange="e => Toggle(editRoles, r, (bool)e.Value!)" />
-                                            <label class="form-check-label small" for="er-@r">@r</label>
-                                        </div>
-                                    }
+                                    <select class="form-select form-select-sm w-auto" @bind="editRole">
+                                        @foreach (var r in Roles.All) { <option value="@r">@r</option> }
+                                    </select>
                                 }
-                                else { @string.Join(", ", u.Roles) }
+                                else { @u.Role }
                             </td>
-                            <td>@(u.LockedOut ? "Locked" : "Active")</td>
+                            <td>
+                                <StatusBadge Text="@(u.IsActive ? "Active" : "Inactive")" />
+                                @if (u.LockedOut) { <StatusBadge Text="Locked" /> }
+                                @if (u.MustChangePassword) { <small class="text-muted ms-1">must change password</small> }
+                            </td>
+                            <td class="small">@Local(u.LastLoginUtc)</td>
                             <td class="text-end text-nowrap">
                                 @if (editUser == u.Id)
                                 {
-                                    <button class="btn btn-success btn-sm" @onclick="() => SaveRoles(u.Id)">Save</button>
+                                    <button class="btn btn-success btn-sm" @onclick="() => SaveRole(u.Id)">Save</button>
                                     <button class="btn btn-outline-secondary btn-sm" @onclick="() => editUser = null">Cancel</button>
+                                }
+                                else if (resetUser == u.Id)
+                                {
+                                    <input type="password" class="form-control form-control-sm d-inline-block w-auto" placeholder="Temporary password" @bind="resetPassword" autocomplete="new-password" />
+                                    <button class="btn btn-warning btn-sm" @onclick="() => ResetPassword(u.Id)">Set</button>
+                                    <button class="btn btn-outline-secondary btn-sm" @onclick="() => resetUser = null">Cancel</button>
                                 }
                                 else
                                 {
-                                    <button class="btn btn-outline-primary btn-sm" @onclick="() => { editUser = u.Id; editRoles = u.Roles.ToHashSet(); }">Roles</button>
-                                    <button class="btn btn-outline-secondary btn-sm" @onclick="() => Lock(u.Id, !u.LockedOut)">@(u.LockedOut ? "Unlock" : "Lock")</button>
+                                    <button class="btn btn-outline-primary btn-sm" @onclick="() => { editUser = u.Id; editRole = u.Role; }">Role</button>
+                                    <button class="btn btn-outline-warning btn-sm" @onclick="() => { resetUser = u.Id; resetPassword = null; }">Reset password</button>
+                                    <button class="btn btn-outline-secondary btn-sm" @onclick="() => SetActive(u.Id, !u.IsActive)">@(u.IsActive ? "Deactivate" : "Activate")</button>
                                 }
                             </td>
                         </tr>
@@ -215,10 +222,10 @@
 @code {
     private string tab = "Users";
     private List<UserRow> users = [];
-    private string? newEmail, newPassword;
-    private HashSet<string> newRoles = [Roles.FrontDesk];
-    private string? editUser;
-    private HashSet<string> editRoles = [];
+    private string? newUserName, newFullName, newPassword, resetPassword;
+    private string newRole = Roles.FrontDesk;
+    private int? editUser, resetUser;
+    private string editRole = Roles.FrontDesk;
 
     private List<FeePlan> plans = [];
     private FeePlan newPlan = NewPlan();
@@ -254,11 +261,6 @@
         });
     }
 
-    private static void Toggle(HashSet<string> set, string role, bool on)
-    {
-        if (on) set.Add(role); else set.Remove(role);
-    }
-
     private CategoryDetailField NewField(int categoryId)
     {
         if (!newFields.TryGetValue(categoryId, out var f))
@@ -268,22 +270,27 @@
 
     private async Task CreateUser()
     {
-        if (await RunAsync(() => UserAdmin.CreateAsync(newEmail ?? "", newPassword ?? "", newRoles)))
+        if (await RunAsync(() => UserAdmin.CreateAsync(newUserName ?? "", newFullName, newRole, newPassword ?? "")))
         {
-            newEmail = newPassword = null;
+            newUserName = newFullName = newPassword = null;
             await Show("Users");
             SuccessMessage = "User created.";
         }
     }
 
-    private async Task SaveRoles(string id)
+    private async Task SaveRole(int id)
     {
-        if (await RunAsync(() => UserAdmin.SetRolesAsync(id, editRoles))) { editUser = null; await Show("Users"); SuccessMessage = "Roles updated."; }
+        if (await RunAsync(() => UserAdmin.SetRoleAsync(id, editRole))) { editUser = null; await Show("Users"); SuccessMessage = "Role updated. The user must log in again."; }
     }
 
-    private async Task Lock(string id, bool locked)
+    private async Task SetActive(int id, bool active)
     {
-        if (await RunAsync(() => UserAdmin.SetLockedAsync(id, locked))) { await Show("Users"); SuccessMessage = locked ? "User locked." : "User unlocked."; }
+        if (await RunAsync(() => UserAdmin.SetActiveAsync(id, active))) { await Show("Users"); SuccessMessage = active ? "User activated." : "User deactivated and signed out."; }
+    }
+
+    private async Task ResetPassword(int id)
+    {
+        if (await RunAsync(() => UserAdmin.ResetPasswordAsync(id, resetPassword ?? ""))) { resetUser = null; await Show("Users"); SuccessMessage = "Temporary password set. The user must change it at next login."; }
     }
 
     private async Task SavePlan(FeePlan p)

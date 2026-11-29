@@ -1,9 +1,23 @@
-﻿@using TurfCoaching.Web.Components.Account.Shared
+@using TurfCoaching.Web.Components.Account
 <Router AppAssembly="typeof(Program).Assembly">
     <Found Context="routeData">
         <AuthorizeRouteView RouteData="routeData" DefaultLayout="typeof(Layout.MainLayout)">
             <NotAuthorized>
-                <RedirectToLogin />
+                @if (context.User.Identity?.IsAuthenticated != true)
+                {
+                    <RedirectToLogin />
+                }
+                else if (context.User.HasClaim(TurfCoaching.Web.Infrastructure.Auth.AuthClaims.MustChangePassword, "1"))
+                {
+                    <RedirectTo Url="Account/ChangePassword" />
+                }
+                else
+                {
+                    <div class="panel">
+                        <h1 class="h4 text-danger">Access denied</h1>
+                        <p class="mb-0">Your role does not allow access to this page. Use the menu above to open a page you can access.</p>
+                    </div>
+                }
             </NotAuthorized>
         </AuthorizeRouteView>
         <FocusOnNavigate RouteData="routeData" Selector="h1" />

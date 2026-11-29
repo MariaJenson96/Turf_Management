@@ -1,59 +1,85 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
-using TurfCoaching.Web.Data;
+using TurfCoaching.Web.Domain.Entities;
 using TurfCoaching.Web.Infrastructure;
+using TurfCoaching.Web.Infrastructure.Auth;
 
 namespace TurfCoaching.Web.Services;
 
-public record UserRow(string Id, string Email, IReadOnlyList<string> Roles, bool LockedOut);
+public record UserRow(int Id, string UserName, string? FullName, string Role, bool IsActive, bool LockedOut, bool MustChangePassword,
+    DateTime? LastLoginUtc);
 
-/// <summary>Owner-only user management (public self-registration is disabled).</summary>
-public class UserAdminService(UserManager<ApplicationUser> users, ICurrentUser currentUser)
+/// <summary>Owner-only management of the Users table (there is no public self-registration).</summary>
+public class UserAdminService(IAppDbContextFactory dbFactory, ICurrentUser currentUser, IPasswordHasher<AppUser> hasher, TimeProvider clock)
 {
     public async Task<List<UserRow>> GetUsersAsync()
     {
         await currentUser.EnsureAsync(Policies.SettingsManage);
-        var list = await users.Users.OrderBy(u => u.Email).ToListAsync();
-        var rows = new List<UserRow>();
-        foreach (var u in list)
-            rows.Add(new UserRow(u.Id, u.Email ?? u.UserName ?? "", (await users.GetRolesAsync(u)).ToList(),
-                u.LockoutEnd is { } end && end > DateTimeOffset.UtcNow));
-        return rows;
+        await using var db = await dbFactory.CreateAsync();
+        var now = clock.GetUtcNow().UtcDateTime;
+        return await db.Users.AsNoTracking().OrderBy(u => u.UserName)
+            .Select(u => new UserRow(u.Id, u.UserName, u.FullName, u.Role, u.IsActive, u.LockoutEndUtc != null && u.LockoutEndUtc > now,
+                u.MustChangePassword, u.LastLoginUtc))
+            .ToListAsync();
     }
 
-    public async Task CreateAsync(string email, string password, IEnumerable<string> roles)
+    public async Task CreateAsync(string userName, string? fullName, string role, string password)
     {
         await currentUser.EnsureAsync(Policies.SettingsManage);
-        var user = new ApplicationUser { UserName = email.Trim(), Email = email.Trim(), EmailConfirmed = true };
-        Check(await users.CreateAsync(user, password));
-        Check(await users.AddToRolesAsync(user, roles.Where(r => Roles.All.Contains(r))));
+        userName = (userName ?? "").Trim();
+        if (userName.Length < 3) throw new BusinessRuleException("User name must have at least 3 characters.");
+        if (!Roles.All.Contains(role)) throw new BusinessRuleException("Select a valid role.");
+        if (!PasswordPolicy.IsValid(password)) throw new BusinessRuleException("Password: " + PasswordPolicy.Description);
+        await using var db = await dbFactory.CreateAsync();
+        if (await db.Users.AnyAsync(u => u.UserName == userName)) throw new BusinessRuleException("That user name is already taken.");
+        var user = new AppUser { UserName = userName, FullName = fullName?.Trim(), Role = role, IsActive = true, MustChangePassword = true };
+        user.PasswordHash = hasher.HashPassword(user, password);
+        db.Users.Add(user);
+        await db.SaveChangesAsync();
     }
 
-    public async Task SetRolesAsync(string userId, IEnumerable<string> roles)
+    public async Task SetRoleAsync(int userId, string role)
     {
         await currentUser.EnsureAsync(Policies.SettingsManage);
-        var user = await users.FindByIdAsync(userId) ?? throw new BusinessRuleException("User not found.");
-        var desired = roles.Where(r => Roles.All.Contains(r)).ToHashSet();
-        var current = await users.GetRolesAsync(user);
-        if (!desired.Contains(Roles.Owner) && current.Contains(Roles.Owner) && (await users.GetUsersInRoleAsync(Roles.Owner)).Count <= 1)
-            throw new BusinessRuleException("At least one Owner must remain.");
-        Check(await users.RemoveFromRolesAsync(user, current.Except(desired)));
-        Check(await users.AddToRolesAsync(user, desired.Except(current)));
-        await users.UpdateSecurityStampAsync(user);
+        if (!Roles.All.Contains(role)) throw new BusinessRuleException("Select a valid role.");
+        await using var db = await dbFactory.CreateAsync();
+        var user = await db.Users.FindAsync(userId) ?? throw new BusinessRuleException("User not found.");
+        if (user.Role == Roles.Owner && role != Roles.Owner && await ActiveOwnersAsync(db) <= 1)
+            throw new BusinessRuleException("At least one active Owner must remain.");
+        user.Role = role;
+        user.SecurityStamp = Guid.NewGuid().ToString("N"); // signs the user out everywhere
+        await db.SaveChangesAsync();
     }
 
-    public async Task SetLockedAsync(string userId, bool locked)
+    public async Task SetActiveAsync(int userId, bool active)
     {
         await currentUser.EnsureAsync(Policies.SettingsManage);
-        var user = await users.FindByIdAsync(userId) ?? throw new BusinessRuleException("User not found.");
-        if (locked && user.UserName == await currentUser.GetUserNameAsync()) throw new BusinessRuleException("You cannot lock your own account.");
-        await users.SetLockoutEnabledAsync(user, true);
-        Check(await users.SetLockoutEndDateAsync(user, locked ? DateTimeOffset.MaxValue : null));
-        await users.UpdateSecurityStampAsync(user);
+        await using var db = await dbFactory.CreateAsync();
+        var user = await db.Users.FindAsync(userId) ?? throw new BusinessRuleException("User not found.");
+        if (!active && user.UserName == await currentUser.GetUserNameAsync()) throw new BusinessRuleException("You cannot deactivate your own account.");
+        if (!active && user.Role == Roles.Owner && await ActiveOwnersAsync(db) <= 1)
+            throw new BusinessRuleException("At least one active Owner must remain.");
+        user.IsActive = active;
+        user.LockoutEndUtc = null;
+        user.FailedLoginCount = 0;
+        user.SecurityStamp = Guid.NewGuid().ToString("N");
+        await db.SaveChangesAsync();
     }
 
-    private static void Check(IdentityResult r)
+    /// <summary>Sets a temporary password; the user must change it at next login.</summary>
+    public async Task ResetPasswordAsync(int userId, string newPassword)
     {
-        if (!r.Succeeded) throw new BusinessRuleException(string.Join(" ", r.Errors.Select(e => e.Description)));
+        await currentUser.EnsureAsync(Policies.SettingsManage);
+        if (!PasswordPolicy.IsValid(newPassword)) throw new BusinessRuleException("Password: " + PasswordPolicy.Description);
+        await using var db = await dbFactory.CreateAsync();
+        var user = await db.Users.FindAsync(userId) ?? throw new BusinessRuleException("User not found.");
+        user.PasswordHash = hasher.HashPassword(user, newPassword);
+        user.MustChangePassword = true;
+        user.LockoutEndUtc = null;
+        user.FailedLoginCount = 0;
+        user.SecurityStamp = Guid.NewGuid().ToString("N");
+        await db.SaveChangesAsync();
     }
+
+    private static Task<int> ActiveOwnersAsync(Data.ApplicationDbContext db) => db.Users.CountAsync(u => u.Role == Roles.Owner && u.IsActive);
 }

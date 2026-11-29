@@ -1,13 +1,15 @@
 using System.Globalization;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using TurfCoaching.Web.Components;
-using TurfCoaching.Web.Components.Account;
 using TurfCoaching.Web.Data;
+using TurfCoaching.Web.Domain.Entities;
 using TurfCoaching.Web.Domain.Rules;
 using TurfCoaching.Web.Infrastructure;
+using TurfCoaching.Web.Infrastructure.Auth;
 using TurfCoaching.Web.Infrastructure.Notifications;
 using TurfCoaching.Web.Services;
 
@@ -21,17 +23,24 @@ CultureInfo.DefaultThreadCurrentUICulture = Money.IndianCulture;
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 
+// Authentication: credentials are verified against the Users table; the app then issues a signed JWT
+// (HMAC-SHA256) that the browser holds in an HttpOnly cookie. Every request validates the JWT and re-checks
+// the user in the database; open Blazor circuits are re-validated every 5 minutes.
+var jwt = builder.Configuration.GetSection(JwtOptions.Section).Get<JwtOptions>() ?? new JwtOptions();
+var generatedDevKey = string.IsNullOrWhiteSpace(jwt.Key);
+JwtOptions.EnsureKey(jwt, builder.Environment);
+builder.Services.Configure<JwtOptions>(o =>
+{
+    builder.Configuration.GetSection(JwtOptions.Section).Bind(o);
+    o.Key = jwt.Key;
+});
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(o => JwtSetup.Configure(o, jwt));
 builder.Services.AddCascadingAuthenticationState();
-builder.Services.AddScoped<IdentityUserAccessor>();
-builder.Services.AddScoped<IdentityRedirectManager>();
-builder.Services.AddScoped<AuthenticationStateProvider, IdentityRevalidatingAuthenticationStateProvider>();
-
-builder.Services.AddAuthentication(options =>
-    {
-        options.DefaultScheme = IdentityConstants.ApplicationScheme;
-        options.DefaultSignInScheme = IdentityConstants.ExternalScheme;
-    })
-    .AddIdentityCookies();
+builder.Services.AddScoped<AuthenticationStateProvider, JwtRevalidatingAuthenticationStateProvider>();
+builder.Services.AddSingleton<IPasswordHasher<AppUser>, PasswordHasher<AppUser>>();
+builder.Services.AddSingleton<JwtTokenService>();
+builder.Services.AddScoped<AuthService>();
 builder.Services.AddAuthorization(Policies.Register);
 
 // Connection string stays server-side (appsettings / user-secrets / environment variables).
@@ -43,18 +52,6 @@ builder.Services.AddDbContextFactory<ApplicationDbContext>(options =>
         // Fee receipts / payouts reference entries that can never be soft-deleted (enforced in FinancialEntryService).
         .ConfigureWarnings(w => w.Ignore(CoreEventId.PossibleIncorrectRequiredNavigationWithQueryFilterInteractionWarning)));
 builder.Services.AddDatabaseDeveloperPageExceptionFilter();
-
-builder.Services.AddIdentityCore<ApplicationUser>(options =>
-    {
-        options.SignIn.RequireConfirmedAccount = false;
-        options.Password.RequiredLength = 8;
-        options.Lockout.MaxFailedAccessAttempts = 5;
-    })
-    .AddRoles<IdentityRole>()
-    .AddEntityFrameworkStores<ApplicationDbContext>()
-    .AddSignInManager()
-    .AddDefaultTokenProviders();
-builder.Services.AddSingleton<IEmailSender<ApplicationUser>, IdentityNoOpEmailSender>();
 
 // Application services
 builder.Services.AddSingleton(TimeProvider.System);
@@ -100,13 +97,16 @@ else
 
 app.UseHttpsRedirection();
 app.UseStaticFiles();
+// Authentication must run before antiforgery validation: form tokens are bound to the signed-in user.
+app.UseAuthentication();
+app.UseAuthorization();
 app.UseAntiforgery();
 
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 
-// Login/logout form endpoints required by the Identity /Account components (not a data API).
-app.MapAdditionalIdentityEndpoints();
+if (generatedDevKey)
+    app.Logger.LogWarning("Jwt:Key is not configured – using a temporary development key. Sessions end when the app restarts.");
 
 await DatabaseInitializer.InitialiseAsync(app.Services, app.Configuration, app.Logger);
 

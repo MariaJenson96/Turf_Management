@@ -31,10 +31,10 @@
                     </AuthorizeView>
                 </nav>
                 <div class="topbar-user">
-                    <a class="small text-white-50 text-decoration-none" href="Account/Manage" title="Account">@context.User.Identity?.Name</a>
+                    <a class="small text-white-50 text-decoration-none" href="Account/ChangePassword" title="Change password">@(context.User.FindFirst("full_name")?.Value ?? context.User.Identity?.Name)</a>
                     <form action="Account/Logout" method="post" class="d-inline">
                         <AntiforgeryToken />
-                        <input type="hidden" name="ReturnUrl" value="@currentUrl" />
+                        <input type="hidden" name="_handler" value="logout" />
                         <button type="submit" class="btn btn-sm btn-outline-light ms-2">Log out</button>
                     </form>
                 </div>

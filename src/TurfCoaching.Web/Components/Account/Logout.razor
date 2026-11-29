@@ -1,0 +1,28 @@
+@page "/Account/Logout"
+@attribute [AllowAnonymous]
+@inject NavigationManager Navigation
+
+<PageTitle>Log out · Turf &amp; Coaching</PageTitle>
+
+<div class="login-wrap">
+    <div class="card login-card shadow-sm">
+        <div class="card-body p-4 text-center">
+            <h1 class="h5 mb-3">Log out?</h1>
+            <form method="post" @formname="logout" @onsubmit="DoLogout">
+                <AntiforgeryToken />
+                <button type="submit" class="btn btn-primary">Log out</button>
+                <a class="btn btn-outline-secondary ms-2" href="">Cancel</a>
+            </form>
+        </div>
+    </div>
+</div>
+
+@code {
+    [CascadingParameter] private HttpContext HttpContext { get; set; } = default!;
+
+    private void DoLogout()
+    {
+        AuthService.DeleteCookie(HttpContext);
+        Navigation.NavigateTo("Account/Login", forceLoad: true);
+    }
+}
