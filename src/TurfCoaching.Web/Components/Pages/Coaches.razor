@@ -166,8 +166,18 @@
         <div class="form-grid">
             <div class="fg-title">@(c.Id == 0 ? "New coach" : $"Edit {c.CoachCode}")</div>
             <div><label class="form-label small">Coach name *</label><input class="form-control form-control-sm" @bind="c.CoachName" maxlength="120" /></div>
-            <div><label class="form-label small">Mobile number *</label><input class="form-control form-control-sm" @bind="c.MobileNumber" maxlength="15" /></div>
-            <div><label class="form-label small">Email</label><input type="email" class="form-control form-control-sm" @bind="c.Email" /></div>
+            <div>
+                <label class="form-label small">Mobile number *</label>
+                <input type="tel" class="form-control form-control-sm mobile-input @(ContactRules.MobileError(c.MobileNumber) is null ? "" : "is-invalid")"
+                       inputmode="numeric" maxlength="15" autocomplete="off" placeholder="10-digit mobile" @bind="c.MobileNumber" />
+                @if (ContactRules.MobileError(c.MobileNumber) is { } mobileError) { <div class="invalid-feedback d-block">@mobileError</div> }
+            </div>
+            <div>
+                <label class="form-label small">Email</label>
+                <input type="text" inputmode="email" spellcheck="false" class="form-control form-control-sm email-input @(ContactRules.EmailError(c.Email) is null ? "" : "is-invalid")"
+                       maxlength="200" autocomplete="off" placeholder="name@example.com" @bind="c.Email" />
+                @if (ContactRules.EmailError(c.Email) is { } emailError) { <div class="invalid-feedback d-block">@emailError</div> }
+            </div>
             <div>
                 <label class="form-label small">Specialization</label>
                 <select class="form-select form-select-sm" @bind="c.SpecializationActivityId">
@@ -180,12 +190,16 @@
             {
                 <div><label class="form-label small">Monthly salary @(c.CompensationType == CompensationType.RevenueShare ? "" : "*")</label><MoneyInput @bind-Value="c.BaseSalary" Placeholder="—" /></div>
             }
-            <div>
-                <label class="form-label small">Status</label>
-                <select class="form-select form-select-sm" @bind="c.Status">
-                    @foreach (var st in Enum.GetValues<CoachStatus>()) { <option value="@st">@st</option> }
-                </select>
-            </div>
+            @if (c.Id != 0)
+            {
+                @* New coaches are always Active; status is only changed when editing. *@
+                <div>
+                    <label class="form-label small">Status</label>
+                    <select class="form-select form-select-sm" @bind="c.Status">
+                        @foreach (var st in Enum.GetValues<CoachStatus>()) { <option value="@st">@st</option> }
+                    </select>
+                </div>
+            }
             <div class="fg-wide small text-muted">Coaches are paid a fixed monthly salary.</div>
             <div class="fg-actions">
                 <button class="btn btn-success btn-sm" @onclick="Save" disabled="@Busy">Save</button>

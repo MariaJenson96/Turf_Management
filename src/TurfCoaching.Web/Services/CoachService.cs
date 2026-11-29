@@ -55,7 +55,8 @@ public class CoachService(IAppDbContextFactory dbFactory, ICurrentUser currentUs
     public static IEnumerable<string> Validate(Coach c)
     {
         if (string.IsNullOrWhiteSpace(c.CoachName)) yield return "Coach name is required.";
-        if (!ContactRules.IsValidIndianMobile(c.MobileNumber)) yield return "Enter a valid 10-digit Indian mobile number.";
+        if (!ContactRules.IsValidIndianMobile(c.MobileNumber)) yield return ContactRules.MobileError(c.MobileNumber) ?? "Mobile number is required.";
+        if (ContactRules.EmailError(c.Email) is { } emailError) yield return emailError;
         if (c.JoiningDate == default) yield return "Joining date is required.";
         if (c.BaseSalary is < 0) yield return "Base salary cannot be negative.";
         if (c.CompensationType != CompensationType.RevenueShare && c.BaseSalary is null or 0)
@@ -71,6 +72,7 @@ public class CoachService(IAppDbContextFactory dbFactory, ICurrentUser currentUs
         var entity = model.Id == 0 ? db.Coaches.Add(new Coach()).Entity
             : await db.Coaches.FindAsync(model.Id) ?? throw new BusinessRuleException("Coach not found.");
 
+        if (model.Id == 0) model.Status = CoachStatus.Active; // new coaches always start Active
         if (!canPay && model.Id != 0)
         {
             // Users without pay access cannot see or change compensation values.

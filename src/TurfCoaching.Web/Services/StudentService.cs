@@ -89,7 +89,9 @@ public class StudentService(IAppDbContextFactory dbFactory, ICurrentUser current
     public static IEnumerable<string> Validate(Student s)
     {
         if (string.IsNullOrWhiteSpace(s.StudentName)) yield return "Student name is required.";
-        if (!ContactRules.IsValidIndianMobile(s.MobileNumber)) yield return "Enter a valid 10-digit Indian mobile number.";
+        if (!ContactRules.IsValidIndianMobile(s.MobileNumber)) yield return ContactRules.MobileError(s.MobileNumber) ?? "Mobile number is required.";
+        if (ContactRules.EmailError(s.Email) is { } emailError) yield return emailError;
+        if (ContactRules.EmailError(s.GuardianEmail) is not null) yield return "Guardian email is not a valid email address.";
         if (!string.IsNullOrWhiteSpace(s.GuardianMobile) && !ContactRules.IsValidIndianMobile(s.GuardianMobile))
             yield return "Guardian mobile number is not valid.";
         if (s.DateOfBirth is { } dob && dob > DateOnly.FromDateTime(DateTime.Today)) yield return "Date of birth cannot be in the future.";
@@ -112,6 +114,7 @@ public class StudentService(IAppDbContextFactory dbFactory, ICurrentUser current
         {
             entity = new Student();
             db.Students.Add(entity);
+            model.Status = StudentStatus.Active; // new students always start Active
         }
         else
         {

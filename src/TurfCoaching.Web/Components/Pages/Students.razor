@@ -190,8 +190,18 @@
         <div class="form-grid">
             <div class="fg-title">@(s.Id == 0 ? "New student" : $"Edit {s.StudentCode}")</div>
             <div><label class="form-label small">Student name *</label><input class="form-control form-control-sm" @bind="s.StudentName" maxlength="120" /></div>
-            <div><label class="form-label small">Mobile number *</label><input class="form-control form-control-sm" @bind="s.MobileNumber" maxlength="15" placeholder="10-digit mobile" /></div>
-            <div><label class="form-label small">Email</label><input type="email" class="form-control form-control-sm" @bind="s.Email" /></div>
+            <div>
+                <label class="form-label small">Mobile number *</label>
+                <input type="tel" class="form-control form-control-sm mobile-input @(ContactRules.MobileError(s.MobileNumber) is null ? "" : "is-invalid")"
+                       inputmode="numeric" maxlength="15" autocomplete="off" placeholder="10-digit mobile" @bind="s.MobileNumber" />
+                @if (ContactRules.MobileError(s.MobileNumber) is { } mobileError) { <div class="invalid-feedback d-block">@mobileError</div> }
+            </div>
+            <div>
+                <label class="form-label small">Email</label>
+                <input type="text" inputmode="email" spellcheck="false" class="form-control form-control-sm email-input @(ContactRules.EmailError(s.Email) is null ? "" : "is-invalid")"
+                       maxlength="200" autocomplete="off" placeholder="name@example.com" @bind="s.Email" />
+                @if (ContactRules.EmailError(s.Email) is { } emailError) { <div class="invalid-feedback d-block">@emailError</div> }
+            </div>
             <div>
                 <label class="form-label small">Gender</label>
                 <select class="form-select form-select-sm" @bind="s.Gender">
@@ -214,12 +224,16 @@
                     @foreach (var p in plans) { <option value="@p.Id">@p.Name (@Money.Inr(p.Amount) · @Label(p.Frequency))</option> }
                 </select>
             </div>
-            <div>
-                <label class="form-label small">Status</label>
-                <select class="form-select form-select-sm" @bind="s.Status">
-                    @foreach (var st in StatusOptions) { <option value="@st">@Label(st)</option> }
-                </select>
-            </div>
+            @if (s.Id != 0)
+            {
+                @* New students are always Active; status is only changed when editing. *@
+                <div>
+                    <label class="form-label small">Status</label>
+                    <select class="form-select form-select-sm" @bind="s.Status">
+                        @foreach (var st in StatusOptions) { <option value="@st">@Label(st)</option> }
+                    </select>
+                </div>
+            }
             @if (history.Any())
             {
                 <div class="fg-wide small text-muted">

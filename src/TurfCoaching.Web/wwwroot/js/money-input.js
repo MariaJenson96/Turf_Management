@@ -73,6 +73,42 @@
         if (clean !== el.value) el.value = clean;
     }, true);
 
+    // Mobile fields (<input class="mobile-input">): digits only, 10 digits. Pasted "+91 98765 43210" keeps the last 10 digits.
+    const isMobile = el => el instanceof HTMLInputElement && el.classList.contains('mobile-input');
+    document.addEventListener('beforeinput', e => {
+        const el = e.target;
+        if (!isMobile(el) || e.inputType !== 'insertText') return;
+        const noSelection = el.selectionStart === el.selectionEnd;
+        if (/\D/.test(e.data ?? '') || (noSelection && el.value.replace(/\D/g, '').length >= 10)) e.preventDefault();
+    }, true);
+    document.addEventListener('input', e => {
+        const el = e.target;
+        if (!isMobile(el)) return;
+        let digits = el.value.replace(/\D/g, '');
+        if (digits.length > 10) digits = digits.slice(-10);
+        if (digits !== el.value) el.value = digits;
+    }, true);
+
+    // Email fields (<input class="email-input">): only characters valid in an email address, a single @, no spaces.
+    const isEmail = el => el instanceof HTMLInputElement && el.classList.contains('email-input');
+    document.addEventListener('beforeinput', e => {
+        const el = e.target;
+        if (!isEmail(el) || e.inputType !== 'insertText') return;
+        const data = e.data ?? '';
+        // Judge the text as it will be after replacing the current selection.
+        const start = el.selectionStart ?? el.value.length, end = el.selectionEnd ?? el.value.length;
+        const candidate = el.value.slice(0, start) + data + el.value.slice(end);
+        if (/[^A-Za-z0-9._%+\-@]/.test(data) || (candidate.match(/@/g) || []).length > 1) e.preventDefault();
+    }, true);
+    document.addEventListener('input', e => {
+        const el = e.target;
+        if (!isEmail(el)) return;
+        let v = el.value.replace(/[^A-Za-z0-9._%+\-@]/g, '');
+        const at = v.indexOf('@');
+        if (at >= 0) v = v.slice(0, at + 1) + v.slice(at + 1).replace(/@/g, '');
+        if (v !== el.value) el.value = v;
+    }, true);
+
     document.addEventListener('focusin', e => {
         const el = e.target;
         if (isMoney(el) && el.value) { el.value = el.value.replace(/,/g, ''); el.select(); }

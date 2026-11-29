@@ -105,6 +105,26 @@ public class ContactRuleTests
     [InlineData("", false)]
     public void Indian_mobile_validation(string value, bool valid) => Assert.Equal(valid, ContactRules.IsValidIndianMobile(value));
 
+    [Theory]
+    [InlineData("name@example.com", true)]
+    [InlineData("first.last+tag@mail.co.in", true)]
+    [InlineData("name@example", false)]
+    [InlineData("name example@x.com", false)]
+    [InlineData("name@@example.com", false)]
+    [InlineData("name@exa..mple.com", false)]
+    [InlineData("9876543210", false)]
+    public void Email_validation(string value, bool valid) => Assert.Equal(valid, ContactRules.IsValidEmail(value));
+
+    [Fact]
+    public void Optional_email_and_required_mobile_messages()
+    {
+        Assert.Null(ContactRules.EmailError(null));
+        Assert.Null(ContactRules.EmailError("a@b.in"));
+        Assert.NotNull(ContactRules.EmailError("abc"));
+        Assert.Null(ContactRules.MobileError("9876543210"));
+        Assert.NotNull(ContactRules.MobileError("12345"));
+    }
+
     [Fact]
     public void E164_normalisation() => Assert.Equal("+919876543210", ContactRules.ToE164("098765 43210"));
 }

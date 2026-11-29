@@ -120,6 +120,21 @@ public static partial class ContactRules
     [GeneratedRegex(@"^(?:\+?91[\-\s]?|0)?[6-9]\d{9}$")]
     private static partial Regex IndianMobileRegex();
 
+    [GeneratedRegex(@"^[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}$")]
+    private static partial Regex EmailRegex();
+
+    /// <summary>Practical email check: name@domain.tld, no spaces, max 200 characters.</summary>
+    public static bool IsValidEmail(string? value)
+        => !string.IsNullOrWhiteSpace(value) && value.Length <= 200 && EmailRegex().IsMatch(value.Trim()) && !value.Contains("..");
+
+    /// <summary>Form message for a mobile number, or null when valid (required field).</summary>
+    public static string? MobileError(string? value) => string.IsNullOrWhiteSpace(value) ? null
+        : IsValidIndianMobile(value) ? null : "Enter a 10-digit mobile number starting with 6, 7, 8 or 9.";
+
+    /// <summary>Form message for an optional email, or null when empty/valid.</summary>
+    public static string? EmailError(string? value) => string.IsNullOrWhiteSpace(value) ? null
+        : IsValidEmail(value) ? null : "Enter a valid email address, e.g. name@example.com.";
+
     public static bool IsValidIndianMobile(string? value)
         => !string.IsNullOrWhiteSpace(value) && IndianMobileRegex().IsMatch(value.Replace(" ", ""));
 
