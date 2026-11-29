@@ -1,0 +1,133 @@
+@page "/notifications"
+@attribute [Authorize(Policy = Policies.StudentsView)]
+@inherits AppComponentBase
+@inject NotificationService NotificationSvc
+
+<PageTitle>Notifications · Turf &amp; Coaching</PageTitle>
+
+<div class="page-head">
+    <h1>Absence Notifications</h1>
+    @if (settings is not null)
+    {
+        <span class="badge @(settings.AutomationEnabled ? "text-bg-success" : "text-bg-secondary") fs-6">Automation @(settings.AutomationEnabled ? "ON" : "OFF")</span>
+    }
+</div>
+
+<AlertBar Error="@ErrorMessage" Success="@SuccessMessage" OnDismiss="ClearMessages" />
+
+@if (settings is not null)
+{
+    <section class="panel">
+        <div class="panel-head"><h2>Settings</h2></div>
+        <div class="form-grid">
+            <div class="form-check form-switch align-self-center">
+                <input class="form-check-input" type="checkbox" role="switch" id="auto" @bind="settings.AutomationEnabled" />
+                <label class="form-check-label" for="auto">Send absence notifications automatically</label>
+            </div>
+            <div><label class="form-label small">Send delay after marking (minutes)</label><input type="number" min="0" max="1440" class="form-control form-control-sm" @bind="settings.SendDelayMinutes" /></div>
+            <div><label class="form-label small">Max attempts</label><input type="number" min="1" max="10" class="form-control form-control-sm" @bind="settings.MaxAttempts" /></div>
+            <div><label class="form-label small">Language</label><input class="form-control form-control-sm" @bind="settings.Language" maxlength="10" /></div>
+            <div class="fg-wide"><label class="form-label small">Email subject template</label><input class="form-control form-control-sm" @bind="settings.EmailSubjectTemplate" /></div>
+            <div class="fg-wide"><label class="form-label small">Email body template</label><textarea class="form-control form-control-sm" rows="5" @bind="settings.EmailBodyTemplate"></textarea></div>
+            <div><label class="form-label small">WhatsApp approved template name</label><input class="form-control form-control-sm" @bind="settings.WhatsAppTemplateName" /></div>
+            <div><label class="form-label small">WhatsApp template language</label><input class="form-control form-control-sm" @bind="settings.WhatsAppTemplateLanguage" /></div>
+            <div class="fg-wide small text-muted">
+                Placeholders: {StudentName}, {RecipientName}, {SessionDate}, {SessionTime}, {Activity}, {CoachName}. WhatsApp templates receive
+                StudentName, SessionDate, Activity, CoachName as body parameters 1–4 and must be approved in WhatsApp Business Manager.
+                Only explicit <em>Absent</em> marks trigger messages; unmarked, late, excused and opted-out contacts are never messaged.
+            </div>
+            <div class="fg-actions"><button class="btn btn-success btn-sm" @onclick="SaveSettings">Save settings</button></div>
+        </div>
+    </section>
+}
+
+<div class="filter-bar">
+    <div><label class="form-label small">Session from</label><input type="date" class="form-control form-control-sm" @bind="filter.From" @bind:after="Load" /></div>
+    <div><label class="form-label small">Session to</label><input type="date" class="form-control form-control-sm" @bind="filter.To" @bind:after="Load" /></div>
+    <div>
+        <label class="form-label small">Status</label>
+        <select class="form-select form-select-sm" @bind="filter.Status" @bind:after="Load">
+            <option value="">All</option>
+            @foreach (var s in Enum.GetValues<NotificationStatus>()) { <option value="@s">@s</option> }
+        </select>
+    </div>
+    <div>
+        <label class="form-label small">Channel</label>
+        <select class="form-select form-select-sm" @bind="filter.Channel" @bind:after="Load">
+            <option value="">All</option>
+            @foreach (var c in Enum.GetValues<NotificationChannel>()) { <option value="@c">@c</option> }
+        </select>
+    </div>
+    <div class="flex-grow-1"><label class="form-label small">Student</label><input class="form-control form-control-sm" @bind="filter.Search" @bind:after="Load" /></div>
+</div>
+
+<section class="panel p-0">
+    <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0 data-table">
+            <thead><tr><th>Queued</th><th>Session</th><th>Student</th><th>Channel</th><th>Recipient</th><th>Status</th><th class="text-end">Attempts</th><th>Sent / next try</th><th>Provider ref</th><th>Detail</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var n in logs)
+                {
+                    <tr>
+                        <td class="small">@Local(n.CreatedAtUtc)</td>
+                        <td>@D(n.SessionDate)</td>
+                        <td class="fw-semibold">@n.StudentName</td>
+                        <td>@n.Channel</td>
+                        <td class="small">@n.RecipientType<br />@n.Recipient</td>
+                        <td><StatusBadge Text="@n.Status.ToString()" /></td>
+                        <td class="text-end">@n.AttemptCount</td>
+                        <td class="small">@(n.SentAtUtc is not null ? Local(n.SentAtUtc) : Local(n.NextAttemptAtUtc))</td>
+                        <td class="small text-muted">@n.ProviderReference</td>
+                        <td class="small text-muted">@n.LastError</td>
+                        <td class="text-end text-nowrap">
+                            @if (canManage)
+                            {
+                                @if (n.Status is NotificationStatus.Failed or NotificationStatus.Suppressed)
+                                {
+                                    <button class="btn btn-outline-primary btn-sm" @onclick="() => Retry(n.Id)">Retry</button>
+                                }
+                                @if (n.Status == NotificationStatus.Pending)
+                                {
+                                    <button class="btn btn-outline-danger btn-sm" @onclick="() => Cancel(n.Id)">Cancel</button>
+                                }
+                            }
+                        </td>
+                    </tr>
+                }
+                @if (!logs.Any()) { <tr><td colspan="11" class="text-center text-muted py-4">No notifications.</td></tr> }
+            </tbody>
+        </table>
+    </div>
+</section>
+
+@code {
+    private NotificationFilter filter = new() { From = DateOnly.FromDateTime(DateTime.Today.AddDays(-30)) };
+    private List<NotificationRow> logs = [];
+    private NotificationSetting? settings;
+    private bool canManage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        canManage = await CurrentUser.IsAuthorizedAsync(Policies.NotificationsManage);
+        if (canManage) settings = await NotificationSvc.GetSettingsAsync();
+        await Load();
+    }
+
+    private async Task Load() => await RunAsync(async () => logs = await NotificationSvc.GetLogsAsync(filter));
+
+    private async Task SaveSettings()
+    {
+        if (settings is null) return;
+        if (await RunAsync(() => NotificationSvc.SaveSettingsAsync(settings), "Notification settings saved.")) { }
+    }
+
+    private async Task Retry(int id)
+    {
+        if (await RunAsync(() => NotificationSvc.RetryAsync(id))) { await Load(); SuccessMessage = "Queued for retry."; }
+    }
+
+    private async Task Cancel(int id)
+    {
+        if (await RunAsync(() => NotificationSvc.CancelAsync(id))) { await Load(); SuccessMessage = "Notification cancelled."; }
+    }
+}

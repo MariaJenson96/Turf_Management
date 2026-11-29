@@ -1,0 +1,256 @@
+@page "/reports"
+@attribute [Authorize(Policy = Policies.StudentsView)]
+@inherits AppComponentBase
+@inject ReportService ReportSvc
+@inject FeeService FeeSvc
+@inject AttendanceService AttendanceSvc
+@inject AllocationService AllocationSvc
+@inject NotificationService NotificationSvc
+@inject LookupService Lookups
+
+<PageTitle>Reports · Turf &amp; Coaching</PageTitle>
+
+<div class="page-head">
+    <h1>Reports</h1>
+    <button class="btn btn-outline-dark btn-sm" onclick="window.print()">Print</button>
+</div>
+
+<AlertBar Error="@ErrorMessage" OnDismiss="ClearMessages" />
+
+<div class="report-tabs" role="tablist">
+    @foreach (var (key, title, policy) in reports)
+    {
+        if (allowed.Contains(key))
+        {
+            <button role="tab" class="report-tab @(current == key ? "active" : "")" @onclick="() => Show(key)">@title</button>
+        }
+    }
+</div>
+
+<div class="filter-bar">
+    <div><label class="form-label small">From</label><input type="date" class="form-control form-control-sm" @bind="from" /></div>
+    <div><label class="form-label small">To</label><input type="date" class="form-control form-control-sm" @bind="to" /></div>
+    @if (current is "income")
+    {
+        <div>
+            <label class="form-label small">Group by</label>
+            <select class="form-select form-select-sm" @bind="monthly"><option value="false">Day</option><option value="true">Month</option></select>
+        </div>
+        <div>
+            <label class="form-label small">Category</label>
+            <select class="form-select form-select-sm" @bind="categoryId">
+                <option value="">All</option>
+                @foreach (var c in categories) { <option value="@c.Id">@c.Name</option> }
+            </select>
+        </div>
+    }
+    @if (current is "payments")
+    {
+        <div>
+            <label class="form-label small">Method</label>
+            <select class="form-select form-select-sm" @bind="method">
+                <option value="">All</option>
+                <option value="@PaymentMethod.GPPay">GP Pay</option>
+                <option value="@PaymentMethod.Cash">Cash</option>
+            </select>
+        </div>
+        <div style="min-width:14rem"><label class="form-label small">Student</label><SearchableSelect Items="students" @bind-Value="studentId" Placeholder="Any student" /></div>
+    }
+    @if (current is "coach" or "allocation")
+    {
+        <div>
+            <label class="form-label small">Coach</label>
+            <select class="form-select form-select-sm" @bind="coachId">
+                <option value="">All</option>
+                @foreach (var c in coaches) { <option value="@c.Id">@c.Text</option> }
+            </select>
+        </div>
+    }
+    <div class="align-self-end"><button class="btn btn-dark btn-sm" @onclick="Run" disabled="@Busy">Run</button></div>
+</div>
+
+<section class="panel p-0">
+    <div class="table-responsive">
+        @switch (current)
+        {
+            case "income":
+                <table class="table table-sm mb-0 data-table">
+                    <thead><tr><th>Period</th><th class="text-end">GP Pay income</th><th class="text-end">Cash income</th><th class="text-end">GP Pay expense</th><th class="text-end">Cash expense</th><th class="text-end">Income</th><th class="text-end">Expense</th><th class="text-end">Net</th></tr></thead>
+                    <tbody>
+                        @foreach (var r in income)
+                        {
+                            <tr><td>@r.Label</td><td class="text-end">@Inr(r.GpIncome)</td><td class="text-end">@Inr(r.CashIncome)</td><td class="text-end">@Inr(r.GpExpense)</td><td class="text-end">@Inr(r.CashExpense)</td><td class="text-end text-success">@Inr(r.Income)</td><td class="text-end text-danger">@Inr(r.Expense)</td><td class="text-end fw-semibold">@Inr(r.Net)</td></tr>
+                        }
+                    </tbody>
+                    <tfoot class="grand-total"><tr><th>Total</th><th class="text-end">@Inr(income.Sum(r => r.GpIncome))</th><th class="text-end">@Inr(income.Sum(r => r.CashIncome))</th><th class="text-end">@Inr(income.Sum(r => r.GpExpense))</th><th class="text-end">@Inr(income.Sum(r => r.CashExpense))</th><th class="text-end">@Inr(income.Sum(r => r.Income))</th><th class="text-end">@Inr(income.Sum(r => r.Expense))</th><th class="text-end">@Inr(income.Sum(r => r.Net))</th></tr></tfoot>
+                </table>
+                break;
+            case "recon":
+                <table class="table table-sm mb-0 data-table">
+                    <thead><tr><th>Method</th><th class="text-end">Ledger income</th><th class="text-end">Ledger expense</th><th class="text-end">Ledger net</th><th class="text-end">Fee receipts</th><th class="text-end">Fee reversals</th><th class="text-end">Fee income in ledger</th><th class="text-end">Difference</th><th class="text-end">Settlement payouts</th></tr></thead>
+                    <tbody>
+                        @foreach (var r in recon)
+                        {
+                            <tr><td class="fw-semibold">@Label(r.Method)</td><td class="text-end">@Inr(r.LedgerIncome)</td><td class="text-end">@Inr(r.LedgerExpense)</td><td class="text-end">@Inr(r.LedgerNet)</td><td class="text-end">@Inr(r.FeeReceipts)</td><td class="text-end">@Inr(r.FeeReversals)</td><td class="text-end">@Inr(r.LedgerFeeIncome)</td><td class="text-end @(r.FeeDifference != 0 ? "text-danger fw-bold" : "text-success")">@Inr(r.FeeDifference)</td><td class="text-end">@Inr(r.SettlementPayouts)</td></tr>
+                        }
+                    </tbody>
+                </table>
+                <p class="small text-muted px-3 py-2 mb-0">Difference must be ₹0.00: every fee receipt is posted exactly once to the ledger.</p>
+                break;
+            case "fees":
+                <table class="table table-sm mb-0 data-table">
+                    <thead><tr><th>Student</th><th>Coach</th><th>Activity</th><th class="text-end">Fee due</th><th class="text-end">Collected</th><th class="text-end">Outstanding</th><th>Status</th></tr></thead>
+                    <tbody>
+                        @foreach (var r in fees)
+                        {
+                            <tr><td class="fw-semibold">@r.StudentName</td><td>@r.CoachName</td><td>@r.Activity</td><td class="text-end">@Inr(r.FeeDue)</td><td class="text-end">@Inr(r.AmountPaid)</td><td class="text-end text-danger">@Inr(r.BalanceDue)</td><td>@if (r.PaymentStatus is { } st) { <StatusBadge Text="@Label(st)" /> }</td></tr>
+                        }
+                    </tbody>
+                    <tfoot class="grand-total"><tr><th colspan="3">Total</th><th class="text-end">@Inr(fees.Sum(r => r.FeeDue))</th><th class="text-end">@Inr(fees.Sum(r => r.AmountPaid))</th><th class="text-end">@Inr(fees.Sum(r => r.BalanceDue))</th><th></th></tr></tfoot>
+                </table>
+                break;
+            case "payments":
+                <table class="table table-sm mb-0 data-table">
+                    <thead><tr><th>Date</th><th>Receipt</th><th>Student</th><th>Method</th><th>Reference</th><th class="text-end">Amount</th><th>Status</th></tr></thead>
+                    <tbody>
+                        @foreach (var p in payments)
+                        {
+                            <tr><td>@D(p.PaymentDate)</td><td>@p.ReceiptNumber</td><td class="fw-semibold">@p.StudentName</td><td>@Label(p.Method)</td><td>@p.Reference</td><td class="text-end">@Inr(p.Amount)</td><td><StatusBadge Text="@p.Status.ToString()" /></td></tr>
+                        }
+                    </tbody>
+                    <tfoot class="grand-total"><tr><th colspan="5">Total posted</th><th class="text-end">@Inr(payments.Where(p => p.Status == FeePaymentStatus.Posted).Sum(p => p.Amount))</th><th></th></tr></tfoot>
+                </table>
+                break;
+            case "coach":
+                <table class="table table-sm mb-0 data-table">
+                    <thead><tr><th>Coach</th><th>Student</th><th class="text-end">Present</th><th class="text-end">Late</th><th class="text-end">Absent</th><th class="text-end">Excused</th><th class="text-end">Unmarked</th><th class="text-end">Attendance %</th></tr></thead>
+                    <tbody>
+                        @foreach (var r in attendance)
+                        {
+                            <tr><td>@r.CoachName</td><td class="fw-semibold">@r.StudentName</td><td class="text-end">@r.Present</td><td class="text-end">@r.Late</td><td class="text-end">@r.Absent</td><td class="text-end">@r.Excused</td><td class="text-end">@r.Unmarked</td><td class="text-end">@r.AttendancePercent.ToString("0.0")%</td></tr>
+                        }
+                    </tbody>
+                </table>
+                break;
+            case "allocation":
+                <table class="table table-sm mb-0 data-table">
+                    <thead><tr><th>Coach</th><th class="text-end">Students</th><th class="text-end">Fees collected</th><th class="text-end">Coach amount</th><th class="text-end">In settlements</th><th class="text-end">Unsettled</th></tr></thead>
+                    <tbody>
+                        @foreach (var r in coachAlloc)
+                        {
+                            <tr><td class="fw-semibold">@r.CoachName</td><td class="text-end">@r.Students</td><td class="text-end">@Inr(r.FeesCollected)</td><td class="text-end">@Inr(r.CoachAmount)</td><td class="text-end">@Inr(r.Settled)</td><td class="text-end">@Inr(r.Unsettled)</td></tr>
+                        }
+                        @if (allocTotals is not null)
+                        {
+                            <tr class="table-light"><td class="fw-semibold">Admin allocation</td><td></td><td class="text-end">@Inr(allocTotals.FeesCollected)</td><td class="text-end">@Inr(allocTotals.AdminAmount)</td><td colspan="2"></td></tr>
+                        }
+                    </tbody>
+                </table>
+                <h3 class="h6 px-3 pt-3">Settlements</h3>
+                <table class="table table-sm mb-0 data-table">
+                    <thead><tr><th>No.</th><th>Payee</th><th>Period</th><th class="text-end">Amount</th><th>Status</th><th>Paid</th></tr></thead>
+                    <tbody>
+                        @foreach (var s in settlements)
+                        {
+                            <tr><td>@s.SettlementNumber</td><td>@s.Payee</td><td>@D(s.PeriodStart) – @D(s.PeriodEnd)</td><td class="text-end">@Inr(s.Amount)</td><td><StatusBadge Text="@s.Status.ToString()" /></td><td class="small">@Local(s.PaidAtUtc)</td></tr>
+                        }
+                    </tbody>
+                </table>
+                break;
+            case "absent":
+                <table class="table table-sm mb-0 data-table">
+                    <thead><tr><th>Session date</th><th>Student</th><th>Channel</th><th>Recipient</th><th>Status</th><th class="text-end">Attempts</th><th>Sent</th><th>Detail</th></tr></thead>
+                    <tbody>
+                        @foreach (var n in notifications)
+                        {
+                            <tr><td>@D(n.SessionDate)</td><td class="fw-semibold">@n.StudentName</td><td>@n.Channel</td><td>@n.RecipientType · @n.Recipient</td><td><StatusBadge Text="@n.Status.ToString()" /></td><td class="text-end">@n.AttemptCount</td><td class="small">@Local(n.SentAtUtc)</td><td class="small text-muted">@n.LastError</td></tr>
+                        }
+                    </tbody>
+                </table>
+                <h3 class="h6 px-3 pt-3">Absentees</h3>
+                <table class="table table-sm mb-0 data-table">
+                    <thead><tr><th>Date</th><th>Session</th><th>Coach</th><th>Student</th><th>Notification</th></tr></thead>
+                    <tbody>
+                        @foreach (var r in absentees)
+                        {
+                            <tr><td>@D(r.Date)</td><td>@r.Session</td><td>@r.CoachName</td><td class="fw-semibold">@r.StudentName</td><td>@(r.NotificationStatus ?? "–")</td></tr>
+                        }
+                    </tbody>
+                </table>
+                break;
+        }
+    </div>
+</section>
+
+@code {
+    private readonly (string Key, string Title, string Policy)[] reports =
+    [
+        ("income", "Income & expense", Policies.FinanceView),
+        ("recon", "GP Pay vs Cash", Policies.FinanceView),
+        ("fees", "Fee collection & outstanding", Policies.StudentsView),
+        ("payments", "Payment history", Policies.StudentsView),
+        ("coach", "Coach-wise students & attendance", Policies.StudentsView),
+        ("allocation", "Coach & admin allocation", Policies.AllocationView),
+        ("absent", "Absentees & notifications", Policies.StudentsView)
+    ];
+    private readonly HashSet<string> allowed = [];
+    private string current = "fees";
+    private DateOnly from = new(DateTime.Today.Year, DateTime.Today.Month, 1);
+    private DateOnly to = DateOnly.FromDateTime(DateTime.Today);
+    private bool monthly;
+    private int? categoryId, coachId, studentId;
+    private PaymentMethod? method;
+    private List<ActivityCategory> categories = [];
+    private List<LookupItem> coaches = [];
+    private List<LookupItem> students = [];
+
+    private List<IncomeExpenseRow> income = [];
+    private List<ReconciliationRow> recon = [];
+    private List<StudentFeeRow> fees = [];
+    private List<PaymentRow> payments = [];
+    private List<AttendanceSummaryRow> attendance = [];
+    private List<CoachAllocationRow> coachAlloc = [];
+    private AllocationTotals? allocTotals;
+    private List<SettlementRow> settlements = [];
+    private List<NotificationRow> notifications = [];
+    private List<AttendanceRecordRow> absentees = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        foreach (var r in reports)
+            if (await CurrentUser.IsAuthorizedAsync(r.Policy)) allowed.Add(r.Key);
+        if (allowed.Contains("income")) current = "income";
+        categories = await Lookups.GetCategoriesAsync();
+        coaches = await Lookups.GetCoachesAsync(false);
+        students = await Lookups.GetStudentsAsync(false);
+        await Run();
+    }
+
+    private async Task Show(string key)
+    {
+        current = key;
+        await Run();
+    }
+
+    private async Task Run() => await RunAsync(async () =>
+    {
+        switch (current)
+        {
+            case "income": income = await ReportSvc.IncomeExpenseAsync(from, to, monthly, categoryId); break;
+            case "recon": recon = await ReportSvc.ReconciliationAsync(from, to); break;
+            case "fees": fees = await FeeSvc.GetOverviewAsync(new FeeFilter { IncludeInactive = true, CoachId = coachId }); break;
+            case "payments": payments = await FeeSvc.GetPaymentsAsync(studentId, from, to, method); break;
+            case "coach": attendance = await AttendanceSvc.GetSummaryAsync(new AttendanceReportFilter { From = from, To = to, CoachId = coachId }); break;
+            case "allocation":
+                coachAlloc = await AllocationSvc.GetCoachAllocationsAsync(from, to);
+                if (coachId is { } c) coachAlloc = coachAlloc.Where(x => x.CoachId == c).ToList();
+                allocTotals = await AllocationSvc.GetTotalsAsync(from, to, null);
+                settlements = await AllocationSvc.GetSettlementsAsync(from, to);
+                break;
+            case "absent":
+                notifications = await NotificationSvc.GetLogsAsync(new NotificationFilter { From = from, To = to });
+                absentees = await AttendanceSvc.GetRecordsAsync(new AttendanceReportFilter { From = from, To = to }, AttendanceStatus.Absent);
+                break;
+        }
+    });
+}

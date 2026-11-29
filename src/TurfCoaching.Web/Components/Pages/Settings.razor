@@ -1,0 +1,324 @@
+@page "/settings"
+@attribute [Authorize(Policy = Policies.SettingsManage)]
+@inherits AppComponentBase
+@inject LookupService Lookups
+@inject UserAdminService UserAdmin
+
+<PageTitle>Settings · Turf &amp; Coaching</PageTitle>
+
+<div class="page-head">
+    <h1>Settings</h1>
+    <div class="btn-group btn-group-sm flex-wrap">
+        @foreach (var t in new[] { "Users", "Fee plans", "Categories", "Activities", "Allocation rules" })
+        {
+            <button class="btn @(tab == t ? "btn-dark" : "btn-outline-dark")" @onclick="() => Show(t)">@t</button>
+        }
+    </div>
+</div>
+
+<AlertBar Error="@ErrorMessage" Success="@SuccessMessage" OnDismiss="ClearMessages" />
+
+@switch (tab)
+{
+    case "Users":
+        <section class="panel">
+            <div class="panel-head"><h2>Add user</h2></div>
+            <div class="d-flex flex-wrap gap-2 align-items-end">
+                <div><label class="form-label small mb-0">Email</label><input type="email" class="form-control form-control-sm" @bind="newEmail" /></div>
+                <div><label class="form-label small mb-0">Initial password</label><input type="password" class="form-control form-control-sm" @bind="newPassword" autocomplete="new-password" /></div>
+                <div>
+                    <label class="form-label small mb-0 d-block">Roles</label>
+                    @foreach (var r in Roles.All)
+                    {
+                        <div class="form-check form-check-inline">
+                            <input class="form-check-input" type="checkbox" id="nr-@r" checked="@newRoles.Contains(r)" @onchange="e => Toggle(newRoles, r, (bool)e.Value!)" />
+                            <label class="form-check-label small" for="nr-@r">@r</label>
+                        </div>
+                    }
+                </div>
+                <button class="btn btn-success btn-sm" @onclick="CreateUser">Create</button>
+            </div>
+        </section>
+        <section class="panel p-0">
+            <table class="table table-sm align-middle mb-0 data-table">
+                <thead><tr><th>User</th><th>Roles</th><th>Status</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var u in users)
+                    {
+                        <tr>
+                            <td class="fw-semibold">@u.Email</td>
+                            <td>
+                                @if (editUser == u.Id)
+                                {
+                                    @foreach (var r in Roles.All)
+                                    {
+                                        <div class="form-check form-check-inline">
+                                            <input class="form-check-input" type="checkbox" id="er-@r" checked="@editRoles.Contains(r)" @onchange="e => Toggle(editRoles, r, (bool)e.Value!)" />
+                                            <label class="form-check-label small" for="er-@r">@r</label>
+                                        </div>
+                                    }
+                                }
+                                else { @string.Join(", ", u.Roles) }
+                            </td>
+                            <td>@(u.LockedOut ? "Locked" : "Active")</td>
+                            <td class="text-end text-nowrap">
+                                @if (editUser == u.Id)
+                                {
+                                    <button class="btn btn-success btn-sm" @onclick="() => SaveRoles(u.Id)">Save</button>
+                                    <button class="btn btn-outline-secondary btn-sm" @onclick="() => editUser = null">Cancel</button>
+                                }
+                                else
+                                {
+                                    <button class="btn btn-outline-primary btn-sm" @onclick="() => { editUser = u.Id; editRoles = u.Roles.ToHashSet(); }">Roles</button>
+                                    <button class="btn btn-outline-secondary btn-sm" @onclick="() => Lock(u.Id, !u.LockedOut)">@(u.LockedOut ? "Unlock" : "Lock")</button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </section>
+        break;
+
+    case "Fee plans":
+        <section class="panel p-0">
+            <table class="table table-sm align-middle mb-0 data-table">
+                <thead><tr><th>Name</th><th>Activity</th><th class="text-end">Amount</th><th>Frequency</th><th>Due days</th><th>Valid from</th><th>Valid to</th><th>Active</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var p in plans.Append(newPlan))
+                    {
+                        var isNew = p.Id == 0;
+                        if (editPlanId == p.Id || isNew)
+                        {
+                            <tr class="editor-row">
+                                <td><input class="form-control form-control-sm" @bind="p.Name" placeholder="@(isNew ? "New plan name" : "")" /></td>
+                                <td>
+                                    <select class="form-select form-select-sm" @bind="p.ActivityId">
+                                        <option value="">Any</option>
+                                        @foreach (var a in activities) { <option value="@a.Id">@a.Name</option> }
+                                    </select>
+                                </td>
+                                <td style="width:8rem"><MoneyInput Value="@(p.Amount == 0 ? null : p.Amount)" ValueChanged="v => p.Amount = v ?? 0" /></td>
+                                <td>
+                                    <select class="form-select form-select-sm" @bind="p.Frequency">
+                                        @foreach (var f in Enum.GetValues<BillingFrequency>()) { <option value="@f">@Label(f)</option> }
+                                    </select>
+                                </td>
+                                <td style="width:5rem"><input type="number" class="form-control form-control-sm" @bind="p.DueDays" /></td>
+                                <td><input type="date" class="form-control form-control-sm" @bind="p.ValidFrom" /></td>
+                                <td><input type="date" class="form-control form-control-sm" @bind="p.ValidTo" /></td>
+                                <td><input type="checkbox" class="form-check-input" @bind="p.IsActive" /></td>
+                                <td class="text-nowrap">
+                                    <button class="btn btn-success btn-sm" @onclick="() => SavePlan(p)">@(isNew ? "Add" : "Save")</button>
+                                    @if (!isNew) { <button class="btn btn-outline-secondary btn-sm" @onclick="() => editPlanId = null">Cancel</button> }
+                                </td>
+                            </tr>
+                        }
+                        else
+                        {
+                            <tr>
+                                <td class="fw-semibold">@p.Name</td><td>@p.Activity?.Name</td><td class="text-end">@Inr(p.Amount)</td><td>@Label(p.Frequency)</td>
+                                <td>@p.DueDays</td><td>@D(p.ValidFrom)</td><td>@D(p.ValidTo)</td><td>@(p.IsActive ? "Yes" : "No")</td>
+                                <td><button class="btn btn-outline-primary btn-sm" @onclick="() => editPlanId = p.Id">Edit</button></td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </section>
+        break;
+
+    case "Categories":
+        @foreach (var c in categories)
+        {
+            <section class="panel">
+                <div class="panel-head flex-wrap gap-2">
+                    <div class="d-flex gap-2 align-items-center flex-wrap">
+                        <input class="form-control form-control-sm w-auto fw-semibold" @bind="c.Name" />
+                        <div class="form-check"><input class="form-check-input" type="checkbox" id="rs-@c.Id" @bind="c.RequiresStudent" /><label class="form-check-label small" for="rs-@c.Id">Student selector</label></div>
+                        <div class="form-check"><input class="form-check-input" type="checkbox" id="ca-@c.Id" @bind="c.IsActive" /><label class="form-check-label small" for="ca-@c.Id">Active</label></div>
+                        <button class="btn btn-outline-success btn-sm" @onclick="() => SaveCategory(c)">Save category</button>
+                    </div>
+                </div>
+                <table class="table table-sm align-middle mb-0">
+                    <thead><tr><th>Detail field label</th><th>Type</th><th>Required</th><th>Order</th><th>Active</th><th></th></tr></thead>
+                    <tbody>
+                        @foreach (var f in c.DetailFields.Append(NewField(c.Id)))
+                        {
+                            <tr>
+                                <td><input class="form-control form-control-sm" @bind="f.Label" placeholder="@(f.Id == 0 ? "New field label" : "")" /></td>
+                                <td>
+                                    <select class="form-select form-select-sm" @bind="f.FieldType">
+                                        @foreach (var t in Enum.GetValues<DetailFieldType>()) { <option value="@t">@t</option> }
+                                    </select>
+                                </td>
+                                <td><input type="checkbox" class="form-check-input" @bind="f.IsRequired" /></td>
+                                <td style="width:5rem"><input type="number" class="form-control form-control-sm" @bind="f.SortOrder" /></td>
+                                <td><input type="checkbox" class="form-check-input" @bind="f.IsActive" /></td>
+                                <td><button class="btn btn-outline-success btn-sm" @onclick="() => SaveField(f)">@(f.Id == 0 ? "Add" : "Save")</button></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </section>
+        }
+        <section class="panel">
+            <div class="d-flex gap-2 align-items-end">
+                <div><label class="form-label small mb-0">New category</label><input class="form-control form-control-sm" @bind="newCategory.Name" /></div>
+                <div class="form-check mb-1"><input class="form-check-input" type="checkbox" id="nrs" @bind="newCategory.RequiresStudent" /><label class="form-check-label small" for="nrs">Student selector</label></div>
+                <button class="btn btn-success btn-sm" @onclick="() => SaveCategory(newCategory)">Add category</button>
+            </div>
+        </section>
+        break;
+
+    case "Activities":
+        <section class="panel p-0">
+            <table class="table table-sm align-middle mb-0 data-table">
+                <thead><tr><th>Activity</th><th>Active</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var a in activities.Append(newActivity))
+                    {
+                        <tr>
+                            <td><input class="form-control form-control-sm" @bind="a.Name" placeholder="@(a.Id == 0 ? "New activity" : "")" /></td>
+                            <td><input type="checkbox" class="form-check-input" @bind="a.IsActive" /></td>
+                            <td><button class="btn btn-outline-success btn-sm" @onclick="() => SaveActivity(a)">@(a.Id == 0 ? "Add" : "Save")</button></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </section>
+        break;
+
+    case "Allocation rules":
+        <section class="panel">
+            <p class="small text-muted">Rules are effective-dated and never edited in place. Each allocation stores the rule used, so adding a new rule only affects receipts dated on or after its start. Percentages are shown only here (Owner); the Revenue Allocation view shows amounts only.</p>
+            <table class="table table-sm mb-3">
+                <thead><tr><th>Effective from</th><th>Effective to</th><th class="text-end">Coach %</th><th class="text-end">Admin %</th><th>Basis</th><th>Notes</th></tr></thead>
+                <tbody>
+                    @foreach (var r in rules)
+                    {
+                        <tr><td>@D(r.EffectiveFrom)</td><td>@(r.EffectiveTo is null ? "open" : D(r.EffectiveTo))</td><td class="text-end">@r.CoachPercentage</td><td class="text-end">@r.AdminPercentage</td><td>@Label(r.Basis)</td><td>@r.Notes</td></tr>
+                    }
+                </tbody>
+            </table>
+            <div class="d-flex flex-wrap gap-2 align-items-end">
+                <div><label class="form-label small mb-0">Effective from</label><input type="date" class="form-control form-control-sm" @bind="ruleFrom" /></div>
+                <div style="width:7rem"><label class="form-label small mb-0">Coach %</label><input type="number" step="0.01" class="form-control form-control-sm" @bind="ruleCoach" /></div>
+                <div style="width:7rem"><label class="form-label small mb-0">Admin %</label><input type="number" step="0.01" class="form-control form-control-sm" @bind="ruleAdmin" /></div>
+                <div class="flex-grow-1"><label class="form-label small mb-0">Notes / approval</label><input class="form-control form-control-sm" @bind="ruleNotes" /></div>
+                <button class="btn btn-success btn-sm" @onclick="AddRule">Add rule</button>
+            </div>
+        </section>
+        break;
+}
+
+@code {
+    private string tab = "Users";
+    private List<UserRow> users = [];
+    private string? newEmail, newPassword;
+    private HashSet<string> newRoles = [Roles.FrontDesk];
+    private string? editUser;
+    private HashSet<string> editRoles = [];
+
+    private List<FeePlan> plans = [];
+    private FeePlan newPlan = NewPlan();
+    private int? editPlanId;
+    private List<Activity> activities = [];
+    private Activity newActivity = new();
+    private List<ActivityCategory> categories = [];
+    private ActivityCategory newCategory = new() { SortOrder = 10 };
+    private readonly Dictionary<int, CategoryDetailField> newFields = [];
+
+    private List<RevenueAllocationRule> rules = [];
+    private DateOnly ruleFrom = DateOnly.FromDateTime(DateTime.Today.AddDays(1));
+    private decimal ruleCoach = 34, ruleAdmin = 6;
+    private string? ruleNotes;
+
+    private static FeePlan NewPlan() => new() { ValidFrom = DateOnly.FromDateTime(DateTime.Today), DueDays = 10, IsActive = true };
+
+    protected override async Task OnInitializedAsync() => await Show("Users");
+
+    private async Task Show(string t)
+    {
+        tab = t;
+        await RunAsync(async () =>
+        {
+            activities = await Lookups.GetActivitiesAsync(true);
+            switch (t)
+            {
+                case "Users": users = await UserAdmin.GetUsersAsync(); break;
+                case "Fee plans": plans = await Lookups.GetFeePlansAsync(true); break;
+                case "Categories": categories = await Lookups.GetCategoriesAsync(true); newFields.Clear(); break;
+                case "Allocation rules": rules = await Lookups.GetAllocationRulesAsync(); break;
+            }
+        });
+    }
+
+    private static void Toggle(HashSet<string> set, string role, bool on)
+    {
+        if (on) set.Add(role); else set.Remove(role);
+    }
+
+    private CategoryDetailField NewField(int categoryId)
+    {
+        if (!newFields.TryGetValue(categoryId, out var f))
+            newFields[categoryId] = f = new CategoryDetailField { ActivityCategoryId = categoryId, IsActive = true, SortOrder = 10 };
+        return f;
+    }
+
+    private async Task CreateUser()
+    {
+        if (await RunAsync(() => UserAdmin.CreateAsync(newEmail ?? "", newPassword ?? "", newRoles)))
+        {
+            newEmail = newPassword = null;
+            await Show("Users");
+            SuccessMessage = "User created.";
+        }
+    }
+
+    private async Task SaveRoles(string id)
+    {
+        if (await RunAsync(() => UserAdmin.SetRolesAsync(id, editRoles))) { editUser = null; await Show("Users"); SuccessMessage = "Roles updated."; }
+    }
+
+    private async Task Lock(string id, bool locked)
+    {
+        if (await RunAsync(() => UserAdmin.SetLockedAsync(id, locked))) { await Show("Users"); SuccessMessage = locked ? "User locked." : "User unlocked."; }
+    }
+
+    private async Task SavePlan(FeePlan p)
+    {
+        if (await RunAsync(() => Lookups.SaveFeePlanAsync(p)))
+        {
+            editPlanId = null;
+            newPlan = NewPlan();
+            await Show("Fee plans");
+            SuccessMessage = "Fee plan saved.";
+        }
+    }
+
+    private async Task SaveActivity(Activity a)
+    {
+        if (await RunAsync(() => Lookups.SaveActivityAsync(a))) { newActivity = new(); await Show("Activities"); SuccessMessage = "Activity saved."; }
+    }
+
+    private async Task SaveCategory(ActivityCategory c)
+    {
+        if (await RunAsync(() => Lookups.SaveCategoryAsync(c))) { newCategory = new() { SortOrder = 10 }; await Show("Categories"); SuccessMessage = "Category saved."; }
+    }
+
+    private async Task SaveField(CategoryDetailField f)
+    {
+        if (await RunAsync(() => Lookups.SaveDetailFieldAsync(f))) { await Show("Categories"); SuccessMessage = "Detail field saved."; }
+    }
+
+    private async Task AddRule()
+    {
+        if (await RunAsync(() => Lookups.AddAllocationRuleAsync(ruleFrom, ruleCoach, ruleAdmin, ruleNotes)))
+        {
+            ruleNotes = null;
+            await Show("Allocation rules");
+            SuccessMessage = "Allocation rule added.";
+        }
+    }
+}

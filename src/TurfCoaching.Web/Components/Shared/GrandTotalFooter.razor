@@ -1,0 +1,31 @@
+@* Non-editable grand total footer for the financial grid. *@
+<tfoot class="grand-total">
+    <tr>
+        <th colspan="@LeadingColumns" class="text-end">Grand Total <small class="fw-normal text-muted">(@Count entries)</small></th>
+        <th class="text-end" title="GP Pay income − GP Pay expense">@Money.Inr(GpNet)</th>
+        <th class="text-end" title="Cash income − Cash expense">@Money.Inr(CashNet)</th>
+        <th class="text-end text-success">@Money.Inr(Income)</th>
+        <th class="text-end text-danger">@Money.Inr(Expense)</th>
+        <th class="text-end @(Net < 0 ? "text-danger" : "")">@Money.Inr(Net)</th>
+        <th></th>
+    </tr>
+    <tr class="small text-muted">
+        <td colspan="@LeadingColumns"></td>
+        <td class="text-end">GP Pay net</td>
+        <td class="text-end">Cash net</td>
+        <td class="text-end">Income</td>
+        <td class="text-end">Expense</td>
+        <td class="text-end">Net</td>
+        <td></td>
+    </tr>
+</tfoot>
+
+@code {
+    [Parameter] public int LeadingColumns { get; set; } = 2;
+    [Parameter] public int Count { get; set; }
+    [Parameter] public decimal GpNet { get; set; }
+    [Parameter] public decimal CashNet { get; set; }
+    [Parameter] public decimal Income { get; set; }
+    [Parameter] public decimal Expense { get; set; }
+    private decimal Net => Income - Expense;
+}

@@ -1,0 +1,44 @@
+@* Accepts INR amounts with up to two decimals; rejects malformed input. Empty = null. *@
+<input type="text" inputmode="decimal" class="form-control form-control-sm text-end @(invalid ? "is-invalid" : "") @CssClass"
+       placeholder="@Placeholder" value="@text" @onchange="OnChange" aria-label="@AriaLabel" disabled="@Disabled" />
+
+@code {
+    [Parameter] public decimal? Value { get; set; }
+    [Parameter] public EventCallback<decimal?> ValueChanged { get; set; }
+    [Parameter] public string? Placeholder { get; set; } = "0.00";
+    [Parameter] public string? CssClass { get; set; }
+    [Parameter] public string? AriaLabel { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public bool AllowNegative { get; set; }
+
+    private string? text;
+    private bool invalid;
+    private decimal? lastValue;
+
+    protected override void OnParametersSet()
+    {
+        if (Value != lastValue || text is null)
+        {
+            text = Value?.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+            lastValue = Value;
+            invalid = false;
+        }
+    }
+
+    private async Task OnChange(ChangeEventArgs e)
+    {
+        text = e.Value?.ToString();
+        if (Money.TryParse(text, out var parsed) && (AllowNegative || parsed is null or >= 0))
+        {
+            invalid = false;
+            lastValue = parsed;
+            await ValueChanged.InvokeAsync(parsed);
+        }
+        else
+        {
+            invalid = true;
+            lastValue = null;
+            await ValueChanged.InvokeAsync(null);
+        }
+    }
+}

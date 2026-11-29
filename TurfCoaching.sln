@@ -1,0 +1,36 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{AF2B6ED5-6E32-4E5D-B02A-2C95AEF1D32E}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TurfCoaching.Web", "src\TurfCoaching.Web\TurfCoaching.Web.csproj", "{AA904B52-4121-4979-A0A1-8566AAE372CC}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{74D32806-876E-4A1D-A9B3-D272C5954B37}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TurfCoaching.Tests", "tests\TurfCoaching.Tests\TurfCoaching.Tests.csproj", "{60092070-D5FE-4A80-9AA1-C4CB5BC8AE85}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{AA904B52-4121-4979-A0A1-8566AAE372CC}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{AA904B52-4121-4979-A0A1-8566AAE372CC}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{AA904B52-4121-4979-A0A1-8566AAE372CC}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{AA904B52-4121-4979-A0A1-8566AAE372CC}.Release|Any CPU.Build.0 = Release|Any CPU
+		{60092070-D5FE-4A80-9AA1-C4CB5BC8AE85}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{60092070-D5FE-4A80-9AA1-C4CB5BC8AE85}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{60092070-D5FE-4A80-9AA1-C4CB5BC8AE85}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{60092070-D5FE-4A80-9AA1-C4CB5BC8AE85}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{AA904B52-4121-4979-A0A1-8566AAE372CC} = {AF2B6ED5-6E32-4E5D-B02A-2C95AEF1D32E}
+		{60092070-D5FE-4A80-9AA1-C4CB5BC8AE85} = {74D32806-876E-4A1D-A9B3-D272C5954B37}
+	EndGlobalSection
+EndGlobal

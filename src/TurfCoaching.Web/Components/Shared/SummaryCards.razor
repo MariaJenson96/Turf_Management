@@ -1,0 +1,34 @@
+@if (Summary is not null)
+{
+    <div class="summary-cards">
+        <div class="kpi-card">
+            <div class="kpi-title"><span class="dot dot-gp"></span>GP Pay</div>
+            <div class="kpi-value @(Summary.GpPay.Net < 0 ? "neg" : "")">@Money.Inr(Summary.GpPay.Net)</div>
+            <div class="kpi-sub"><span>In @Money.Inr(Summary.GpPay.Income)</span><span>Out @Money.Inr(Summary.GpPay.Expense)</span></div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-title"><span class="dot dot-cash"></span>Cash</div>
+            <div class="kpi-value @(Summary.Cash.Net < 0 ? "neg" : "")">@Money.Inr(Summary.Cash.Net)</div>
+            <div class="kpi-sub"><span>In @Money.Inr(Summary.Cash.Income)</span><span>Out @Money.Inr(Summary.Cash.Expense)</span></div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-title">Total Income</div>
+            <div class="kpi-value pos">@Money.Inr(Summary.TotalIncome)</div>
+            <div class="kpi-sub"><span>GP Pay + Cash</span></div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-title">Total Expense</div>
+            <div class="kpi-value">@Money.Inr(Summary.TotalExpense)</div>
+            <div class="kpi-sub"><span>GP Pay + Cash</span></div>
+        </div>
+        <div class="kpi-card kpi-accent">
+            <div class="kpi-title">Net Balance</div>
+            <div class="kpi-value @(Summary.NetBalance < 0 ? "neg" : "")">@Money.Inr(Summary.NetBalance)</div>
+            <div class="kpi-sub"><span>Income − Expense</span></div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public FinancialSummary? Summary { get; set; }
+}

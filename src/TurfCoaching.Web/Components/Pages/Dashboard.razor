@@ -1,0 +1,71 @@
+@page "/"
+@attribute [Authorize(Policy = Policies.FinanceView)]
+@inherits AppComponentBase
+@inject FinancialEntryService Finance
+@inject FeeService Fees
+@inject StudentService Students
+
+<PageTitle>Dashboard · Turf &amp; Coaching</PageTitle>
+
+<div class="page-head">
+    <h1>Dashboard</h1>
+    <div class="period-switch btn-group btn-group-sm" role="group" aria-label="Period">
+        @foreach (var p in new[] { "Today", "This month", "Last month", "All time" })
+        {
+            <button class="btn @(period == p ? "btn-dark" : "btn-outline-dark")" @onclick="() => SetPeriod(p)">@p</button>
+        }
+    </div>
+</div>
+
+<AlertBar Error="@ErrorMessage" OnDismiss="ClearMessages" />
+
+<SummaryCards Summary="summary" />
+
+<div class="mini-kpis">
+    <div><span class="mini-label">Active students</span><span class="mini-value">@activeStudents</span></div>
+    <div><span class="mini-label">Fees outstanding</span><span class="mini-value">@Inr(outstanding)</span></div>
+    <div><span class="mini-label">Overdue students</span><span class="mini-value">@overdue</span></div>
+</div>
+
+<section class="panel">
+    <div class="panel-head">
+        <h2>Financial entries <small class="text-muted fw-normal">· @period</small></h2>
+    </div>
+    <FinancialGrid Filter="filter" OnChanged="RefreshSummary" />
+</section>
+
+@code {
+    private string period = "This month";
+    private FinanceFilter filter = new() { From = MonthStart, To = MonthEnd };
+    private FinancialSummary? summary;
+    private int activeStudents;
+    private decimal outstanding;
+    private int overdue;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await RefreshSummary();
+        await RunAsync(async () =>
+        {
+            var fees = await Fees.GetOverviewAsync(new FeeFilter());
+            activeStudents = (await Students.SearchAsync(new StudentFilter { Status = StudentStatus.Active })).Count;
+            outstanding = fees.Sum(f => Math.Max(0, f.BalanceDue));
+            overdue = fees.Count(f => f.PaymentStatus == InvoiceStatus.Overdue);
+        });
+    }
+
+    private async Task SetPeriod(string p)
+    {
+        period = p;
+        filter = p switch
+        {
+            "Today" => new FinanceFilter { From = Today, To = Today },
+            "Last month" => new FinanceFilter { From = MonthStart.AddMonths(-1), To = MonthStart.AddDays(-1) },
+            "All time" => new FinanceFilter(),
+            _ => new FinanceFilter { From = MonthStart, To = MonthEnd }
+        };
+        await RefreshSummary();
+    }
+
+    private async Task RefreshSummary() => await RunAsync(async () => summary = await Finance.GetSummaryAsync(filter));
+}

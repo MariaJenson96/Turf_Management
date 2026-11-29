@@ -1,0 +1,14 @@
+<span class="badge rounded-pill status-@Css">@Text</span>
+
+@code {
+    [Parameter, EditorRequired] public string Text { get; set; } = "";
+
+    private string Css => Text.Replace(" ", "").ToLowerInvariant() switch
+    {
+        "paid" or "sent" or "present" or "active" or "approved" or "completed" or "posted" => "ok",
+        "partiallypaid" or "pending" or "late" or "draft" or "onhold" or "scheduled" => "warn",
+        "overdue" or "failed" or "absent" or "reversed" => "bad",
+        "outstanding" => "info",
+        _ => "muted"
+    };
+}

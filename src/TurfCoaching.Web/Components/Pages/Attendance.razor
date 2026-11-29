@@ -1,0 +1,321 @@
+@page "/attendance"
+@attribute [Authorize(Policy = Policies.AttendanceMark)]
+@inherits AppComponentBase
+@inject AttendanceService AttendanceSvc
+@inject LookupService Lookups
+
+<PageTitle>Attendance · Turf &amp; Coaching</PageTitle>
+
+<div class="page-head">
+    <h1>Attendance</h1>
+    <div class="btn-group btn-group-sm" role="tablist">
+        <button class="btn @(tab == "mark" ? "btn-dark" : "btn-outline-dark")" @onclick="@(() => tab = "mark")">Mark attendance</button>
+        <button class="btn @(tab == "history" ? "btn-dark" : "btn-outline-dark")" @onclick="ShowHistory">History &amp; reports</button>
+    </div>
+</div>
+
+<AlertBar Error="@ErrorMessage" Success="@SuccessMessage" OnDismiss="ClearMessages" />
+
+@if (tab == "mark")
+{
+    <div class="filter-bar">
+        <div><label class="form-label small">Date</label><input type="date" class="form-control form-control-sm" @bind="date" @bind:after="LoadSessions" /></div>
+        <div>
+            <label class="form-label small">Coach</label>
+            <select class="form-select form-select-sm" @bind="coachId" @bind:after="LoadSessions">
+                <option value="">All</option>
+                @foreach (var c in coaches) { <option value="@c.Id">@c.Text</option> }
+            </select>
+        </div>
+        <div>
+            <label class="form-label small">Activity / session</label>
+            <select class="form-select form-select-sm" @bind="activityId" @bind:after="LoadSessions">
+                <option value="">All</option>
+                @foreach (var a in activities) { <option value="@a.Id">@a.Name</option> }
+            </select>
+        </div>
+        <div class="align-self-end">
+            <button class="btn btn-primary btn-sm" @onclick="() => { newSession = new AttendanceSession { SessionDate = date, StartTime = new TimeOnly(6, 0), CoachId = coachId ?? 0, ActivityId = activityId }; }">＋ New session</button>
+        </div>
+    </div>
+
+    @if (newSession is not null)
+    {
+        <section class="panel inline-form">
+            <div class="d-flex flex-wrap gap-2 align-items-end">
+                <div><label class="form-label small mb-0">Date</label><input type="date" class="form-control form-control-sm" @bind="newSession.SessionDate" /></div>
+                <div><label class="form-label small mb-0">Start</label><input type="time" class="form-control form-control-sm" @bind="newSession.StartTime" /></div>
+                <div><label class="form-label small mb-0">End</label><input type="time" class="form-control form-control-sm" @bind="newSession.EndTime" /></div>
+                <div style="min-width:12rem">
+                    <label class="form-label small mb-0">Coach *</label>
+                    <select class="form-select form-select-sm" @bind="newSession.CoachId">
+                        <option value="0">Select…</option>
+                        @foreach (var c in coaches) { <option value="@c.Id">@c.Text</option> }
+                    </select>
+                </div>
+                <div>
+                    <label class="form-label small mb-0">Activity</label>
+                    <select class="form-select form-select-sm" @bind="newSession.ActivityId">
+                        <option value="">Any (all coach's students)</option>
+                        @foreach (var a in activities) { <option value="@a.Id">@a.Name</option> }
+                    </select>
+                </div>
+                <div class="flex-grow-1"><label class="form-label small mb-0">Name / group</label><input class="form-control form-control-sm" @bind="newSession.Name" placeholder="e.g. Morning batch" /></div>
+                <button class="btn btn-success btn-sm" @onclick="CreateSession">Create</button>
+                <button class="btn btn-outline-secondary btn-sm" @onclick="() => newSession = null">Cancel</button>
+            </div>
+        </section>
+    }
+
+    <div class="session-strip">
+        @foreach (var s in sessions)
+        {
+            <button class="session-card @(sessionId == s.Id ? "active" : "")" @onclick="() => OpenSession(s.Id)">
+                <div class="fw-semibold">@s.StartTime.ToString("hh:mm tt")@(s.EndTime is { } e ? " – " + e.ToString("hh:mm tt") : "")</div>
+                <div class="small">@(s.Name ?? s.Activity ?? "Session") · @s.CoachName</div>
+                <div class="small text-muted">@s.Marked/@s.Expected marked · @s.Absent absent</div>
+                <StatusBadge Text="@s.Status.ToString()" />
+            </button>
+        }
+        @if (!sessions.Any())
+        {
+            <div class="text-muted small p-2">No sessions on @D(date). Create one to mark attendance.</div>
+        }
+    </div>
+
+    @if (sessionId is not null)
+    {
+        var current = sessions.FirstOrDefault(x => x.Id == sessionId);
+        <section class="panel">
+            <div class="panel-head flex-wrap gap-2">
+                <h2>@(current?.Name ?? current?.Activity ?? "Session") · @current?.CoachName · @D(current?.SessionDate)</h2>
+                <div class="d-flex gap-2 flex-wrap">
+                    <button class="btn btn-outline-success btn-sm" @onclick="MarkAllPresent">Mark unmarked as Present</button>
+                    @if (current?.Status != SessionStatus.Cancelled)
+                    {
+                        <button class="btn btn-outline-danger btn-sm" @onclick="() => SetSessionStatus(SessionStatus.Cancelled)">Cancel session</button>
+                    }
+                </div>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-2">
+                    <thead><tr><th>Student</th><th>Status</th><th>Remarks</th><th>Marked by</th><th>Notification</th></tr></thead>
+                    <tbody>
+                        @foreach (var m in marks)
+                        {
+                            <tr>
+                                <td>
+                                    <span class="fw-semibold">@m.Name</span> <small class="text-muted">@m.Code</small>
+                                    @if (!m.IsExpected) { <span class="badge text-bg-light border">extra</span> }
+                                </td>
+                                <td>
+                                    <div class="att-toggle" role="radiogroup" aria-label="Attendance for @m.Name">
+                                        @foreach (var st in Enum.GetValues<AttendanceStatus>())
+                                        {
+                                            <button class="att-btn att-@st.ToString().ToLower() @(m.Status == st ? "on" : "")" @onclick="() => m.Status = st"
+                                                    role="radio" aria-checked="@(m.Status == st)">@st.ToString()[0]<span class="att-full">@st.ToString()[1..]</span></button>
+                                        }
+                                        @if (m.Status is null) { <span class="small text-muted ms-1">Unmarked</span> }
+                                    </div>
+                                </td>
+                                <td><input class="form-control form-control-sm" @bind="m.Remarks" /></td>
+                                <td class="small text-muted">@m.MarkedBy @Local(m.MarkedAtUtc)</td>
+                                <td>@if (m.Notification is not null) { <StatusBadge Text="@m.Notification" /> }</td>
+                            </tr>
+                        }
+                        @if (!marks.Any()) { <tr><td colspan="5" class="text-muted">No students are assigned to this coach/activity. Add a student below.</td></tr> }
+                    </tbody>
+                </table>
+            </div>
+            <div class="d-flex flex-wrap gap-2 align-items-center">
+                <div style="min-width:16rem"><SearchableSelect Items="allStudents" @bind-Value="extraStudent" Placeholder="Add another student…" /></div>
+                <button class="btn btn-outline-secondary btn-sm" @onclick="AddExtra" disabled="@(extraStudent is null)">Add to sheet</button>
+                <button class="btn btn-success ms-auto" @onclick="SaveMarks" disabled="@Busy">Save attendance</button>
+            </div>
+            <div class="form-text">Unmarked students are not treated as absent and never receive an absence message. Marking Absent queues a notification per the configured rules; changing it within the send delay cancels it.</div>
+        </section>
+    }
+}
+else
+{
+    <div class="filter-bar">
+        <div><label class="form-label small">From</label><input type="date" class="form-control form-control-sm" @bind="report.From" /></div>
+        <div><label class="form-label small">To</label><input type="date" class="form-control form-control-sm" @bind="report.To" /></div>
+        <div>
+            <label class="form-label small">Coach</label>
+            <select class="form-select form-select-sm" @bind="report.CoachId">
+                <option value="">All</option>
+                @foreach (var c in coaches) { <option value="@c.Id">@c.Text</option> }
+            </select>
+        </div>
+        <div style="min-width:14rem"><label class="form-label small">Student</label><SearchableSelect Items="allStudents" @bind-Value="report.StudentId" Placeholder="Any student" /></div>
+        <div>
+            <label class="form-label small">View</label>
+            <select class="form-select form-select-sm" @bind="historyView">
+                <option value="summary">Student-wise summary</option>
+                <option value="records">Date-wise records</option>
+                <option value="absent">Absentees</option>
+            </select>
+        </div>
+        <div class="align-self-end d-flex gap-1">
+            <button class="btn btn-outline-dark btn-sm" @onclick="ThisMonth">This month</button>
+            <button class="btn btn-dark btn-sm" @onclick="LoadHistory">Run</button>
+        </div>
+    </div>
+    <section class="panel p-0">
+        <div class="table-responsive">
+            @if (historyView == "summary")
+            {
+                <table class="table table-sm mb-0 data-table">
+                    <thead><tr><th>Coach</th><th>Student</th><th class="text-end">Present</th><th class="text-end">Late</th><th class="text-end">Absent</th><th class="text-end">Excused</th><th class="text-end">Unmarked</th><th class="text-end">Attendance %</th></tr></thead>
+                    <tbody>
+                        @foreach (var r in summaryRows)
+                        {
+                            <tr><td>@r.CoachName</td><td class="fw-semibold">@r.StudentName</td><td class="text-end">@r.Present</td><td class="text-end">@r.Late</td><td class="text-end text-danger">@r.Absent</td><td class="text-end">@r.Excused</td><td class="text-end text-muted">@r.Unmarked</td><td class="text-end">@r.AttendancePercent.ToString("0.0")%</td></tr>
+                        }
+                        @if (!summaryRows.Any()) { <tr><td colspan="8" class="text-center text-muted py-3">No data.</td></tr> }
+                    </tbody>
+                </table>
+            }
+            else
+            {
+                <table class="table table-sm mb-0 data-table">
+                    <thead><tr><th>Date</th><th>Time</th><th>Session</th><th>Coach</th><th>Student</th><th>Status</th><th>Marked by</th><th>Remarks</th><th>Notification</th></tr></thead>
+                    <tbody>
+                        @foreach (var r in recordRows)
+                        {
+                            <tr><td>@D(r.Date)</td><td>@r.Time.ToString("hh:mm tt")</td><td>@r.Session</td><td>@r.CoachName</td><td class="fw-semibold">@r.StudentName</td><td><StatusBadge Text="@r.Status.ToString()" /></td><td class="small text-muted">@r.MarkedBy</td><td class="small">@r.Remarks</td><td>@if (r.NotificationStatus is not null) { <StatusBadge Text="@r.NotificationStatus" /> }</td></tr>
+                        }
+                        @if (!recordRows.Any()) { <tr><td colspan="9" class="text-center text-muted py-3">No data.</td></tr> }
+                    </tbody>
+                </table>
+            }
+        </div>
+    </section>
+}
+
+@code {
+    private class MarkRow
+    {
+        public int StudentId { get; set; }
+        public string Name { get; set; } = "";
+        public string Code { get; set; } = "";
+        public bool IsExpected { get; set; }
+        public AttendanceStatus? Status { get; set; }
+        public string? Remarks { get; set; }
+        public string? MarkedBy { get; set; }
+        public DateTime? MarkedAtUtc { get; set; }
+        public string? Notification { get; set; }
+    }
+
+    private string tab = "mark";
+    private DateOnly date = DateOnly.FromDateTime(DateTime.Today);
+    private int? coachId, activityId, sessionId, extraStudent;
+    private List<LookupItem> coaches = [];
+    private List<LookupItem> allStudents = [];
+    private List<Activity> activities = [];
+    private List<SessionRow> sessions = [];
+    private List<MarkRow> marks = [];
+    private AttendanceSession? newSession;
+
+    private AttendanceReportFilter report = new() { From = new(DateTime.Today.Year, DateTime.Today.Month, 1), To = DateOnly.FromDateTime(DateTime.Today) };
+    private string historyView = "summary";
+    private List<AttendanceSummaryRow> summaryRows = [];
+    private List<AttendanceRecordRow> recordRows = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        coaches = await Lookups.GetCoachesAsync();
+        activities = await Lookups.GetActivitiesAsync();
+        allStudents = await Lookups.GetStudentsAsync();
+        await LoadSessions();
+    }
+
+    private async Task LoadSessions()
+    {
+        await RunAsync(async () => sessions = await AttendanceSvc.GetSessionsAsync(date, coachId, activityId));
+        if (sessionId is not null && sessions.All(s => s.Id != sessionId)) sessionId = null;
+    }
+
+    private async Task CreateSession()
+    {
+        if (newSession is null) return;
+        var id = 0;
+        if (await RunAsync(async () => id = await AttendanceSvc.CreateSessionAsync(newSession)))
+        {
+            date = newSession.SessionDate;
+            newSession = null;
+            await LoadSessions();
+            await OpenSession(id);
+            SuccessMessage = "Session created.";
+        }
+    }
+
+    private async Task OpenSession(int id)
+    {
+        sessionId = id;
+        await RunAsync(async () =>
+        {
+            var sheet = await AttendanceSvc.GetSheetAsync(id);
+            marks = sheet.Select(r => new MarkRow
+            {
+                StudentId = r.StudentId, Name = r.StudentName, Code = r.StudentCode, IsExpected = r.IsExpected, Status = r.Status,
+                Remarks = r.Remarks, MarkedBy = r.MarkedBy, MarkedAtUtc = r.MarkedAtUtc, Notification = r.NotificationStatus
+            }).ToList();
+        });
+    }
+
+    private void MarkAllPresent()
+    {
+        foreach (var m in marks.Where(m => m.Status is null)) m.Status = AttendanceStatus.Present;
+    }
+
+    private void AddExtra()
+    {
+        if (extraStudent is not { } id || marks.Any(m => m.StudentId == id)) { extraStudent = null; return; }
+        var s = allStudents.First(x => x.Id == id);
+        marks.Add(new MarkRow { StudentId = id, Name = s.Text, Code = s.SubText?.Split(' ')[0] ?? "", IsExpected = false });
+        extraStudent = null;
+    }
+
+    private async Task SaveMarks()
+    {
+        if (sessionId is not { } id) return;
+        var n = 0;
+        if (await RunAsync(async () => n = await AttendanceSvc.MarkAsync(id, marks.Select(m => new AttendanceMark(m.StudentId, m.Status, m.Remarks)))))
+        {
+            await LoadSessions();
+            await OpenSession(id);
+            SuccessMessage = n == 0 ? "No changes to save." : $"Attendance saved ({n} change(s)).";
+        }
+    }
+
+    private async Task SetSessionStatus(SessionStatus status)
+    {
+        if (sessionId is not { } id) return;
+        if (await RunAsync(() => AttendanceSvc.SetSessionStatusAsync(id, status)))
+        {
+            await LoadSessions();
+            SuccessMessage = "Session updated.";
+        }
+    }
+
+    private async Task ShowHistory()
+    {
+        tab = "history";
+        await LoadHistory();
+    }
+
+    private async Task ThisMonth()
+    {
+        report.From = new DateOnly(DateTime.Today.Year, DateTime.Today.Month, 1);
+        report.To = report.From.AddMonths(1).AddDays(-1);
+        await LoadHistory();
+    }
+
+    private async Task LoadHistory() => await RunAsync(async () =>
+    {
+        if (historyView == "summary") summaryRows = await AttendanceSvc.GetSummaryAsync(report);
+        else recordRows = await AttendanceSvc.GetRecordsAsync(report, historyView == "absent" ? AttendanceStatus.Absent : null);
+    });
+}

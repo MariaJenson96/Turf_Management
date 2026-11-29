@@ -1,0 +1,372 @@
+@inherits AppComponentBase
+@inject FinancialEntryService Finance
+@inject LookupService Lookups
+
+@* Single financial grid: Details | Payment (GP Pay, Cash) | Transaction Type (Income, Expense) | Total.
+   All create / read / update / delete happens inline – no pop-ups, no separate CRUD pages. *@
+
+<AlertBar Error="@ErrorMessage" Success="@SuccessMessage" OnDismiss="ClearMessages" />
+
+<div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+    @if (canEdit)
+    {
+        <button class="btn btn-primary btn-sm" @onclick="StartNew" disabled="@(editing is not null)">
+            <span aria-hidden="true">＋</span> Add entry
+        </button>
+    }
+    <button class="btn btn-outline-secondary btn-sm" @onclick="ToggleAll">@(expandAll ? "Collapse details" : "Expand details")</button>
+    <span class="text-muted small ms-auto">@rows.Count entries</span>
+</div>
+
+<div class="table-responsive grid-wrap">
+    <table class="table table-sm align-middle fin-grid mb-0">
+        <thead>
+            <tr>
+                <th rowspan="2" class="col-exp"></th>
+                <th rowspan="2" class="col-date">Date</th>
+                <th rowspan="2">Details</th>
+                <th colspan="2" class="text-center grp">Payment</th>
+                <th colspan="2" class="text-center grp">Transaction Type</th>
+                <th rowspan="2" class="text-end col-amt">Total Amount</th>
+                <th rowspan="2" class="col-act"></th>
+            </tr>
+            <tr>
+                <th class="text-end col-amt">GP Pay</th>
+                <th class="text-end col-amt">Cash</th>
+                <th class="text-end col-amt">Income</th>
+                <th class="text-end col-amt">Expense</th>
+            </tr>
+        </thead>
+        <tbody>
+            @if (editing is not null && editing.Id == 0)
+            {
+                @EditorRows(editing)
+            }
+            @foreach (var r in rows)
+            {
+                if (editing is not null && editing.Id == r.Id)
+                {
+                    @EditorRows(editing)
+                    continue;
+                }
+                var isOpen = expandAll || expanded.Contains(r.Id);
+                <tr class="@(r.Kind == FinancialEntryKind.Reversal ? "row-reversal" : "") @(r.IsReversed ? "row-reversed" : "")">
+                    <td class="col-exp">
+                        <button class="btn btn-link btn-sm p-0 exp-btn" aria-label="Toggle details" aria-expanded="@isOpen" @onclick="() => Toggle(r.Id)">@(isOpen ? "▾" : "▸")</button>
+                    </td>
+                    <td class="col-date">@D(r.EntryDate)</td>
+                    <td>
+                        <span class="cat-chip cat-@r.CategoryId">@r.Category</span>
+                        @if (r.StudentName is not null)
+                        {
+                            <span class="ms-1 fw-semibold">@r.StudentName</span>
+                        }
+                        @if (!string.IsNullOrEmpty(r.Description))
+                        {
+                            <span class="text-muted ms-1 small">@r.Description</span>
+                        }
+                        @if (r.IsFeeReceipt) { <span class="badge text-bg-light border ms-1" title="Linked to a student fee receipt">Fee receipt</span> }
+                        @if (r.IsSettlementPayout) { <span class="badge text-bg-light border ms-1">Payout</span> }
+                        @if (r.Kind == FinancialEntryKind.Reversal) { <span class="badge text-bg-warning ms-1">Reversal</span> }
+                        @if (r.IsReversed) { <span class="badge text-bg-secondary ms-1">Reversed</span> }
+                    </td>
+                    <td class="text-end">@Amt(r.GpPay)</td>
+                    <td class="text-end">@Amt(r.Cash)</td>
+                    <td class="text-end text-success">@Amt(r.Income)</td>
+                    <td class="text-end text-danger">@Amt(r.Expense)</td>
+                    <td class="text-end fw-semibold @(r.Total < 0 ? "text-danger" : "")">@Money.Inr(r.Total)</td>
+                    <td class="col-act text-end text-nowrap">
+                        @if (canEdit && editing is null)
+                        {
+                            if (confirmDelete == r.Id)
+                            {
+                                <span class="small me-1">Delete?</span>
+                                <button class="btn btn-danger btn-sm" @onclick="() => Delete(r)">Yes</button>
+                                <button class="btn btn-outline-secondary btn-sm" @onclick="() => confirmDelete = null">No</button>
+                            }
+                            else if (!r.IsLocked)
+                            {
+                                <button class="btn btn-outline-primary btn-sm" @onclick="() => StartEdit(r)" title="Edit inline">Edit</button>
+                                <button class="btn btn-outline-danger btn-sm" @onclick="() => confirmDelete = r.Id" title="Delete">✕</button>
+                            }
+                            else
+                            {
+                                <span class="text-muted small" title="Posted / linked entries cannot be edited or deleted; reverse them instead.">🔒</span>
+                            }
+                        }
+                    </td>
+                </tr>
+                @if (isOpen)
+                {
+                    <tr class="detail-row">
+                        <td></td>
+                        <td colspan="8">
+                            <div class="detail-grid">
+                                @foreach (var d in r.Details)
+                                {
+                                    <div><span class="text-muted">@d.Label:</span> @d.Value</div>
+                                }
+                                @if (r.GpReference is not null) { <div><span class="text-muted">GP Pay ref:</span> @r.GpReference</div> }
+                                @if (r.CashReference is not null) { <div><span class="text-muted">Cash ref:</span> @r.CashReference</div> }
+                                @if (!string.IsNullOrEmpty(r.Remarks)) { <div><span class="text-muted">Remarks:</span> @r.Remarks</div> }
+                                @if (!r.Details.Any() && r.GpReference is null && r.CashReference is null && string.IsNullOrEmpty(r.Remarks))
+                                {
+                                    <div class="text-muted">No additional details.</div>
+                                }
+                            </div>
+                            @if (canEdit && r.Kind == FinancialEntryKind.Normal && !r.IsReversed && !r.IsSettlementPayout)
+                            {
+                                <div class="d-flex gap-2 align-items-center mt-2">
+                                    @if (reverseId == r.Id)
+                                    {
+                                        <input class="form-control form-control-sm w-auto flex-grow-1" placeholder="Reason for reversal" @bind="reverseReason" />
+                                        <button class="btn btn-warning btn-sm" @onclick="() => Reverse(r)" disabled="@Busy">Post reversal</button>
+                                        <button class="btn btn-outline-secondary btn-sm" @onclick="() => reverseId = null">Cancel</button>
+                                    }
+                                    else
+                                    {
+                                        <button class="btn btn-outline-warning btn-sm" @onclick="() => { reverseId = r.Id; reverseReason = null; }">Reverse entry…</button>
+                                        <span class="small text-muted">Creates an offsetting entry; history is preserved.</span>
+                                    }
+                                </div>
+                            }
+                        </td>
+                    </tr>
+                }
+            }
+            @if (rows.Count == 0 && editing is null)
+            {
+                <tr><td colspan="9" class="text-center text-muted py-4">No entries for the selected filters.</td></tr>
+            }
+        </tbody>
+        <GrandTotalFooter LeadingColumns="3" Count="rows.Count"
+                          GpNet="@rows.Sum(r => r.Type == TransactionType.Income ? r.GpPay : -r.GpPay)"
+                          CashNet="@rows.Sum(r => r.Type == TransactionType.Income ? r.Cash : -r.Cash)"
+                          Income="@rows.Sum(r => r.Income)" Expense="@rows.Sum(r => r.Expense)" />
+    </table>
+</div>
+
+@code {
+    [Parameter] public FinanceFilter Filter { get; set; } = new();
+    /// <summary>Raised after a successful create/update/delete so summary cards can refresh.</summary>
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private List<FinancialEntryRow> rows = [];
+    private List<ActivityCategory> categories = [];
+    private List<LookupItem> students = [];
+    private FinancialEntryInput? editing;
+    private readonly HashSet<int> expanded = [];
+    private bool expandAll;
+    private int? confirmDelete;
+    private int? reverseId;
+    private string? reverseReason;
+    private bool canEdit;
+
+    protected override async Task OnInitializedAsync()
+    {
+        canEdit = await CurrentUser.IsAuthorizedAsync(Policies.FinanceEdit);
+        categories = await Lookups.GetCategoriesAsync();
+        students = await Lookups.GetStudentsAsync();
+    }
+
+    private FinanceFilter? lastFilter;
+
+    /// <summary>Reloads only when the parent supplies a new filter instance (avoids reloading on every parent render).</summary>
+    protected override async Task OnParametersSetAsync()
+    {
+        if (ReferenceEquals(Filter, lastFilter)) return;
+        lastFilter = Filter;
+        await ReloadAsync();
+    }
+
+    public async Task ReloadAsync()
+    {
+        await RunAsync(async () => rows = await Finance.GetEntriesAsync(Filter));
+    }
+
+    private static string Amt(decimal v) => v == 0 ? "–" : Money.Inr(v);
+
+    private void Toggle(int id)
+    {
+        if (!expanded.Add(id)) expanded.Remove(id);
+    }
+
+    private void ToggleAll()
+    {
+        expandAll = !expandAll;
+        expanded.Clear();
+    }
+
+    private void StartNew()
+    {
+        ClearMessages();
+        editing = new FinancialEntryInput
+        {
+            EntryDate = Today,
+            CategoryId = Filter.CategoryId ?? categories.FirstOrDefault()?.Id ?? 0,
+            Type = TransactionType.Income
+        };
+    }
+
+    private void StartEdit(FinancialEntryRow r)
+    {
+        ClearMessages();
+        confirmDelete = null;
+        editing = new FinancialEntryInput
+        {
+            Id = r.Id, EntryDate = r.EntryDate, CategoryId = r.CategoryId, StudentId = r.StudentId, Type = r.Type,
+            GpPay = r.GpPay == 0 ? null : r.GpPay, Cash = r.Cash == 0 ? null : r.Cash, GpReference = r.GpReference,
+            CashReference = r.CashReference, Description = r.Description, Remarks = r.Remarks,
+            Details = r.Details.ToList(), Version = r.Version, PostAsFeeReceipt = false
+        };
+    }
+
+    private ActivityCategory? Cat(int id) => categories.FirstOrDefault(c => c.Id == id);
+
+    private string? DetailValue(FinancialEntryInput e, CategoryDetailField f) => e.Details.FirstOrDefault(d => d.FieldId == f.Id)?.Value;
+
+    private void SetDetail(FinancialEntryInput e, CategoryDetailField f, string? value)
+    {
+        e.Details.RemoveAll(d => d.FieldId == f.Id);
+        e.Details.Add(new DetailValue(f.Id, f.Label, value));
+    }
+
+    private async Task Save()
+    {
+        if (editing is null) return;
+        var e = editing;
+        var ok = await RunAsync(async () => await Finance.SaveAsync(e), e.Id == 0 ? "Entry added." : "Entry updated.");
+        if (ok)
+        {
+            editing = null;
+            await ReloadAsync();
+            SuccessMessage = e.Id == 0 ? "Entry added." : "Entry updated.";
+            await OnChanged.InvokeAsync();
+        }
+        else if (ErrorMessage?.Contains("changed by someone else") == true)
+        {
+            editing = null;
+            var msg = ErrorMessage;
+            await ReloadAsync();
+            ErrorMessage = msg;
+        }
+    }
+
+    private async Task Delete(FinancialEntryRow r)
+    {
+        confirmDelete = null;
+        if (await RunAsync(() => Finance.DeleteAsync(r.Id, r.Version)))
+        {
+            await ReloadAsync();
+            SuccessMessage = "Entry deleted.";
+            await OnChanged.InvokeAsync();
+        }
+    }
+
+    private async Task Reverse(FinancialEntryRow r)
+    {
+        if (await RunAsync(() => Finance.ReverseAsync(r.Id, reverseReason ?? "")))
+        {
+            reverseId = null;
+            await ReloadAsync();
+            SuccessMessage = "Reversal posted.";
+            await OnChanged.InvokeAsync();
+        }
+    }
+
+    private RenderFragment EditorRows(FinancialEntryInput e) => __builder =>
+    {
+        var cat = Cat(e.CategoryId);
+        var total = (e.GpPay ?? 0) + (e.Cash ?? 0);
+        <tr class="editor-row">
+            <td></td>
+            <td><input type="date" class="form-control form-control-sm" @bind="e.EntryDate" aria-label="Date" /></td>
+            <td>
+                <div class="d-flex flex-wrap gap-1">
+                    <select class="form-select form-select-sm w-auto" @bind="e.CategoryId" aria-label="Category">
+                        @foreach (var c in categories)
+                        {
+                            <option value="@c.Id">@c.Name</option>
+                        }
+                    </select>
+                    @if (cat?.RequiresStudent == true)
+                    {
+                        <SearchableSelect Items="students" @bind-Value="e.StudentId" Placeholder="Search student…" CssClass="flex-grow-1" />
+                    }
+                </div>
+            </td>
+            <td><MoneyInput @bind-Value="e.GpPay" AriaLabel="GP Pay amount" /></td>
+            <td><MoneyInput @bind-Value="e.Cash" AriaLabel="Cash amount" /></td>
+            <td class="text-end">
+                <label class="form-check-label small d-block">
+                    <input type="radio" class="form-check-input" name="type-@e.Id" checked="@(e.Type == TransactionType.Income)"
+                           @onchange="() => e.Type = TransactionType.Income" /> Income
+                </label>
+                <span class="text-success">@(e.Type == TransactionType.Income ? Money.Inr(total) : "–")</span>
+            </td>
+            <td class="text-end">
+                <label class="form-check-label small d-block">
+                    <input type="radio" class="form-check-input" name="type-@e.Id" checked="@(e.Type == TransactionType.Expense)"
+                           @onchange="() => e.Type = TransactionType.Expense" /> Expense
+                </label>
+                <span class="text-danger">@(e.Type == TransactionType.Expense ? Money.Inr(total) : "–")</span>
+            </td>
+            <td class="text-end fw-semibold">@Money.Inr(e.Type == TransactionType.Income ? total : -total)</td>
+            <td class="text-end text-nowrap">
+                <button class="btn btn-success btn-sm" @onclick="Save" disabled="@Busy">Save</button>
+                <button class="btn btn-outline-secondary btn-sm" @onclick="() => editing = null">Cancel</button>
+            </td>
+        </tr>
+        <tr class="editor-row editor-detail">
+            <td></td>
+            <td colspan="8">
+                <div class="row g-2">
+                    @if (cat is not null)
+                    {
+                        foreach (var f in cat.DetailFields)
+                        {
+                            <div class="col-6 col-md-3">
+                                <label class="form-label small mb-0">@f.Label @(f.IsRequired ? "*" : "")</label>
+                                <input class="form-control form-control-sm" type="@(f.FieldType switch { DetailFieldType.Number => "number", DetailFieldType.Date => "date", DetailFieldType.Time => "time", _ => "text" })"
+                                       value="@DetailValue(e, f)" @onchange="ev => SetDetail(e, f, ev.Value?.ToString())" />
+                            </div>
+                        }
+                    }
+                    <div class="col-12 col-md-3">
+                        <label class="form-label small mb-0">Description</label>
+                        <input class="form-control form-control-sm" @bind="e.Description" maxlength="200" />
+                    </div>
+                    @if ((e.GpPay ?? 0) > 0)
+                    {
+                        <div class="col-6 col-md-2">
+                            <label class="form-label small mb-0">GP Pay reference</label>
+                            <input class="form-control form-control-sm" @bind="e.GpReference" maxlength="100" />
+                        </div>
+                    }
+                    @if ((e.Cash ?? 0) > 0)
+                    {
+                        <div class="col-6 col-md-2">
+                            <label class="form-label small mb-0">Cash receipt no.</label>
+                            <input class="form-control form-control-sm" @bind="e.CashReference" maxlength="100" />
+                        </div>
+                    }
+                    <div class="col-12 col-md-3">
+                        <label class="form-label small mb-0">Remarks</label>
+                        <input class="form-control form-control-sm" @bind="e.Remarks" maxlength="500" />
+                    </div>
+                    @if (e.Id == 0 && cat?.RequiresStudent == true && e.Type == TransactionType.Income)
+                    {
+                        <div class="col-12">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="feeRcpt" @bind="e.PostAsFeeReceipt" />
+                                <label class="form-check-label small" for="feeRcpt">
+                                    Post as student fee receipt (applies to outstanding fees and accrues coach/admin allocation; use one payment method per receipt)
+                                </label>
+                            </div>
+                        </div>
+                    }
+                </div>
+            </td>
+        </tr>
+    };
+}

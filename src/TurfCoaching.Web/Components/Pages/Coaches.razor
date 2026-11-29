@@ -1,0 +1,211 @@
+@page "/coaches"
+@attribute [Authorize(Policy = Policies.StudentsView)]
+@inherits AppComponentBase
+@inject CoachService CoachSvc
+@inject LookupService Lookups
+
+<PageTitle>Coaches · Turf &amp; Coaching</PageTitle>
+
+<div class="page-head">
+    <h1>Coach Master</h1>
+    @if (canManage)
+    {
+        <button class="btn btn-primary btn-sm" @onclick="StartNew" disabled="@(edit is not null)">＋ Add coach</button>
+    }
+</div>
+
+<AlertBar Error="@ErrorMessage" Success="@SuccessMessage" OnDismiss="ClearMessages" />
+
+<div class="filter-bar">
+    <div class="flex-grow-1"><label class="form-label small">Search</label><input class="form-control form-control-sm" placeholder="Name, mobile or code" @bind="filter.Search" @bind:after="Load" /></div>
+    <div>
+        <label class="form-label small">Specialization</label>
+        <select class="form-select form-select-sm" @bind="filter.ActivityId" @bind:after="Load">
+            <option value="">All</option>
+            @foreach (var a in activities) { <option value="@a.Id">@a.Name</option> }
+        </select>
+    </div>
+    <div>
+        <label class="form-label small">Compensation</label>
+        <select class="form-select form-select-sm" @bind="filter.CompensationType" @bind:after="Load">
+            <option value="">All</option>
+            @foreach (var c in Enum.GetValues<CompensationType>()) { <option value="@c">@Label(c)</option> }
+        </select>
+    </div>
+    <div>
+        <label class="form-label small">Status</label>
+        <select class="form-select form-select-sm" @bind="filter.Status" @bind:after="Load">
+            <option value="">All</option>
+            @foreach (var s in Enum.GetValues<CoachStatus>()) { <option value="@s">@s</option> }
+        </select>
+    </div>
+</div>
+
+@if (edit is not null && edit.Id == 0)
+{
+    <section class="panel inline-form">@Editor(edit)</section>
+}
+
+<section class="panel p-0">
+    <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle mb-0 data-table">
+            <thead>
+                <tr>
+                    <th>Code</th><th>Coach</th><th>Mobile</th><th>Specialization</th><th>Joined</th><th>Compensation</th>
+                    @if (canSeePay) { <th class="text-end">Base salary</th> }
+                    <th class="text-end">Active students</th><th>Status</th><th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var c in rows)
+                {
+                    <tr>
+                        <td class="text-muted small">@c.CoachCode</td>
+                        <td class="fw-semibold">@c.CoachName</td>
+                        <td>@c.MobileNumber</td>
+                        <td>@c.Specialization</td>
+                        <td>@D(c.JoiningDate)</td>
+                        <td>@Label(c.CompensationType)</td>
+                        @if (canSeePay) { <td class="text-end">@Inr(c.BaseSalary)</td> }
+                        <td class="text-end">@c.ActiveStudents</td>
+                        <td><StatusBadge Text="@c.Status.ToString()" /></td>
+                        <td class="text-end text-nowrap">
+                            @if (canManage && edit is null)
+                            {
+                                if (confirmDelete == c.Id)
+                                {
+                                    <button class="btn btn-danger btn-sm" @onclick="() => Delete(c.Id)">Confirm delete</button>
+                                    <button class="btn btn-outline-secondary btn-sm" @onclick="() => confirmDelete = null">No</button>
+                                }
+                                else
+                                {
+                                    <button class="btn btn-outline-primary btn-sm" @onclick="() => StartEdit(c.Id)">Edit</button>
+                                    @if (c.Status == CoachStatus.Active)
+                                    {
+                                        <button class="btn btn-outline-secondary btn-sm" @onclick="() => SetStatus(c.Id, CoachStatus.Inactive)">Deactivate</button>
+                                    }
+                                    else
+                                    {
+                                        <button class="btn btn-outline-success btn-sm" @onclick="() => SetStatus(c.Id, CoachStatus.Active)">Activate</button>
+                                    }
+                                    <button class="btn btn-outline-danger btn-sm" title="Delete (only without history)" @onclick="() => confirmDelete = c.Id">✕</button>
+                                }
+                            }
+                        </td>
+                    </tr>
+                    @if (edit is not null && edit.Id == c.Id)
+                    {
+                        <tr class="editor-row"><td colspan="10">@Editor(edit)</td></tr>
+                    }
+                }
+                @if (rows.Count == 0)
+                {
+                    <tr><td colspan="10" class="text-center text-muted py-4">No coaches match the filters.</td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</section>
+
+@code {
+    private CoachFilter filter = new() { Status = CoachStatus.Active };
+    private List<CoachRow> rows = [];
+    private List<Activity> activities = [];
+    private Coach? edit;
+    private int? confirmDelete;
+    private bool canManage;
+    private bool canSeePay;
+
+    protected override async Task OnInitializedAsync()
+    {
+        canManage = await CurrentUser.IsAuthorizedAsync(Policies.CoachesManage);
+        canSeePay = await CurrentUser.IsAuthorizedAsync(Policies.AllocationView);
+        activities = await Lookups.GetActivitiesAsync();
+        await Load();
+    }
+
+    private async Task Load() => await RunAsync(async () => rows = await CoachSvc.SearchAsync(filter));
+
+    private void StartNew()
+    {
+        ClearMessages();
+        edit = new Coach { JoiningDate = Today, Status = CoachStatus.Active, CompensationType = CompensationType.RevenueShare };
+    }
+
+    private async Task StartEdit(int id)
+    {
+        ClearMessages();
+        await RunAsync(async () => edit = await CoachSvc.GetAsync(id));
+    }
+
+    private async Task Save()
+    {
+        if (edit is null) return;
+        var isNew = edit.Id == 0;
+        if (await RunAsync(async () => await CoachSvc.SaveAsync(edit)))
+        {
+            edit = null;
+            await Load();
+            SuccessMessage = isNew ? "Coach added." : "Coach updated.";
+        }
+    }
+
+    private async Task SetStatus(int id, CoachStatus status)
+    {
+        if (await RunAsync(() => CoachSvc.SetStatusAsync(id, status)))
+        {
+            await Load();
+            SuccessMessage = $"Coach set to {status}.";
+        }
+    }
+
+    private async Task Delete(int id)
+    {
+        confirmDelete = null;
+        if (await RunAsync(() => CoachSvc.DeleteAsync(id)))
+        {
+            await Load();
+            SuccessMessage = "Coach deleted.";
+        }
+    }
+
+    private RenderFragment Editor(Coach c) => __builder =>
+    {
+        <div class="form-grid">
+            <div class="fg-title">@(c.Id == 0 ? "New coach" : $"Edit {c.CoachCode}")</div>
+            <div><label class="form-label small">Coach name *</label><input class="form-control form-control-sm" @bind="c.CoachName" maxlength="120" /></div>
+            <div><label class="form-label small">Mobile number *</label><input class="form-control form-control-sm" @bind="c.MobileNumber" maxlength="15" /></div>
+            <div><label class="form-label small">Email</label><input type="email" class="form-control form-control-sm" @bind="c.Email" /></div>
+            <div>
+                <label class="form-label small">Specialization</label>
+                <select class="form-select form-select-sm" @bind="c.SpecializationActivityId">
+                    <option value="">—</option>
+                    @foreach (var a in activities) { <option value="@a.Id">@a.Name</option> }
+                </select>
+            </div>
+            <div><label class="form-label small">Joining date *</label><input type="date" class="form-control form-control-sm" @bind="c.JoiningDate" /></div>
+            <div>
+                <label class="form-label small">Compensation type</label>
+                <select class="form-select form-select-sm" @bind="c.CompensationType" disabled="@(!canSeePay && c.Id != 0)">
+                    @foreach (var t in Enum.GetValues<CompensationType>()) { <option value="@t">@Label(t)</option> }
+                </select>
+            </div>
+            @if (canSeePay)
+            {
+                <div><label class="form-label small">Base salary (monthly)</label><MoneyInput @bind-Value="c.BaseSalary" Placeholder="—" /></div>
+            }
+            <div>
+                <label class="form-label small">Status</label>
+                <select class="form-select form-select-sm" @bind="c.Status">
+                    @foreach (var st in Enum.GetValues<CoachStatus>()) { <option value="@st">@st</option> }
+                </select>
+            </div>
+            <div class="fg-wide"><label class="form-label small">Remarks</label><input class="form-control form-control-sm" @bind="c.Remarks" maxlength="500" /></div>
+            <div class="fg-wide small text-muted">Revenue-share accruals are calculated from collected student fees using the configured allocation rule (see Revenue Allocation).</div>
+            <div class="fg-actions">
+                <button class="btn btn-success btn-sm" @onclick="Save" disabled="@Busy">Save</button>
+                <button class="btn btn-outline-secondary btn-sm" @onclick="() => edit = null">Cancel</button>
+            </div>
+        </div>
+    };
+}

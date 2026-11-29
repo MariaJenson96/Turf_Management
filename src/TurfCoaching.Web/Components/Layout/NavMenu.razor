@@ -1,0 +1,62 @@
+@implements IDisposable
+@inject NavigationManager NavigationManager
+
+@* Single-level top navigation: every view is one tap away – no nested submenus. *@
+<header class="topbar">
+    <div class="topbar-inner">
+        <a class="brand" href="">
+            <span class="brand-mark" aria-hidden="true">◆</span>
+            <span class="brand-text">Turf &amp; Coaching</span>
+        </a>
+        <AuthorizeView>
+            <Authorized>
+                <nav class="topnav" aria-label="Main">
+                    <AuthorizeView Policy="@Policies.FinanceView" Context="c1">
+                        <NavLink class="topnav-link" href="" Match="NavLinkMatch.All">Dashboard</NavLink>
+                        <NavLink class="topnav-link" href="finance">Financial Management</NavLink>
+                    </AuthorizeView>
+                    <NavLink class="topnav-link" href="students">Students</NavLink>
+                    <NavLink class="topnav-link" href="fees">Student Fees</NavLink>
+                    <NavLink class="topnav-link" href="coaches">Coaches</NavLink>
+                    <AuthorizeView Policy="@Policies.AttendanceMark" Context="c2">
+                        <NavLink class="topnav-link" href="attendance">Attendance</NavLink>
+                    </AuthorizeView>
+                    <AuthorizeView Policy="@Policies.AllocationView" Context="c3">
+                        <NavLink class="topnav-link" href="allocation">Revenue Allocation</NavLink>
+                    </AuthorizeView>
+                    <NavLink class="topnav-link" href="reports">Reports</NavLink>
+                    <NavLink class="topnav-link" href="notifications">Notifications</NavLink>
+                    <AuthorizeView Policy="@Policies.SettingsManage" Context="c4">
+                        <NavLink class="topnav-link" href="settings">Settings</NavLink>
+                    </AuthorizeView>
+                </nav>
+                <div class="topbar-user">
+                    <a class="small text-white-50 text-decoration-none" href="Account/Manage" title="Account">@context.User.Identity?.Name</a>
+                    <form action="Account/Logout" method="post" class="d-inline">
+                        <AntiforgeryToken />
+                        <input type="hidden" name="ReturnUrl" value="@currentUrl" />
+                        <button type="submit" class="btn btn-sm btn-outline-light ms-2">Log out</button>
+                    </form>
+                </div>
+            </Authorized>
+        </AuthorizeView>
+    </div>
+</header>
+
+@code {
+    private string? currentUrl;
+
+    protected override void OnInitialized()
+    {
+        currentUrl = NavigationManager.ToBaseRelativePath(NavigationManager.Uri);
+        NavigationManager.LocationChanged += OnLocationChanged;
+    }
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        currentUrl = NavigationManager.ToBaseRelativePath(e.Location);
+        StateHasChanged();
+    }
+
+    public void Dispose() => NavigationManager.LocationChanged -= OnLocationChanged;
+}

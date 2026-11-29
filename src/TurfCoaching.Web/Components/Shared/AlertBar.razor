@@ -1,0 +1,26 @@
+@if (!string.IsNullOrEmpty(Error))
+{
+    <div class="alert alert-danger d-flex justify-content-between align-items-start py-2" role="alert">
+        <span>@Error</span>
+        @if (OnDismiss.HasDelegate)
+        {
+            <button type="button" class="btn-close ms-2" aria-label="Dismiss" @onclick="OnDismiss"></button>
+        }
+    </div>
+}
+@if (!string.IsNullOrEmpty(Success))
+{
+    <div class="alert alert-success d-flex justify-content-between align-items-start py-2" role="status">
+        <span>@Success</span>
+        @if (OnDismiss.HasDelegate)
+        {
+            <button type="button" class="btn-close ms-2" aria-label="Dismiss" @onclick="OnDismiss"></button>
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public string? Error { get; set; }
+    [Parameter] public string? Success { get; set; }
+    [Parameter] public EventCallback OnDismiss { get; set; }
+}

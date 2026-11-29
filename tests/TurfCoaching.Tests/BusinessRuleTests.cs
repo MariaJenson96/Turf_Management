@@ -1,0 +1,209 @@
+using TurfCoaching.Web.Data;
+using TurfCoaching.Web.Domain.Entities;
+using TurfCoaching.Web.Domain.Enums;
+using TurfCoaching.Web.Domain.Rules;
+using TurfCoaching.Web.Services;
+
+namespace TurfCoaching.Tests;
+
+public class MoneyTests
+{
+    [Theory]
+    [InlineData("150000", "₹1,50,000.00")]
+    [InlineData("1234567.5", "₹12,34,567.50")]
+    [InlineData("0", "₹0.00")]
+    [InlineData("-500", "-₹500.00")]
+    public void Inr_uses_indian_grouping(string value, string expected)
+        => Assert.Equal(expected, Money.Inr(decimal.Parse(value, System.Globalization.CultureInfo.InvariantCulture)));
+
+    [Theory]
+    [InlineData("1,500.50", true, "1500.50")]
+    [InlineData("₹ 2,000", true, "2000")]
+    [InlineData("12.345", false, null)]
+    [InlineData("abc", false, null)]
+    [InlineData("1.2.3", false, null)]
+    [InlineData("", true, null)]
+    public void TryParse_accepts_up_to_two_decimals(string input, bool ok, string? expected)
+    {
+        Assert.Equal(ok, Money.TryParse(input, out var value));
+        Assert.Equal(expected is null ? null : decimal.Parse(expected, System.Globalization.CultureInfo.InvariantCulture), value);
+    }
+
+    [Fact]
+    public void Round_is_half_away_from_zero() => Assert.Equal(0.13m, Money.Round(0.125m));
+}
+
+public class AllocationCalculatorTests
+{
+    [Fact]
+    public void Confirmed_rule_34_and_6_percent()
+    {
+        var split = AllocationCalculator.Split(1000m, 34m, 6m);
+        Assert.Equal(340m, split.Coach);
+        Assert.Equal(60m, split.Admin);
+        Assert.Equal(600m, split.Business);
+    }
+
+    [Theory]
+    [InlineData("333.33")]
+    [InlineData("0.01")]
+    [InlineData("1999.99")]
+    [InlineData("12345.67")]
+    public void Parts_always_add_up_to_base_amount(string amount)
+    {
+        var a = decimal.Parse(amount, System.Globalization.CultureInfo.InvariantCulture);
+        var s = AllocationCalculator.Split(a, 34m, 6m);
+        Assert.Equal(a, s.Coach + s.Admin + s.Business);
+        Assert.Equal(Money.Round(a * 0.34m), s.Coach);
+    }
+
+    [Fact]
+    public void Rejects_percentages_over_100() => Assert.Throws<ArgumentException>(() => AllocationCalculator.Split(100, 80, 30));
+}
+
+public class FeeRuleTests
+{
+    private static readonly DateOnly Due = new(2026, 11, 10);
+
+    [Theory]
+    [InlineData(0, "2026-11-05", InvoiceStatus.Outstanding)]
+    [InlineData(1000, "2026-11-05", InvoiceStatus.PartiallyPaid)]
+    [InlineData(3000, "2026-11-05", InvoiceStatus.Paid)]
+    [InlineData(1000, "2026-11-11", InvoiceStatus.Overdue)]
+    [InlineData(3000, "2026-12-01", InvoiceStatus.Paid)]
+    public void Status_from_amounts_and_due_date(decimal paid, string today, InvoiceStatus expected)
+        => Assert.Equal(expected, FeeRules.Status(3000, 0, paid, Due, DateOnly.Parse(today)));
+
+    [Fact]
+    public void Adjustment_reduces_amount_due()
+    {
+        Assert.Equal(InvoiceStatus.Paid, FeeRules.Status(3000, 500, 2500, Due, Due));
+        Assert.Equal(500m, FeeRules.BalanceDue(3000, 500, 2000));
+    }
+
+    [Theory]
+    [InlineData(BillingFrequency.Monthly, "2026-11-17", "2026-11-01", "2026-11-30")]
+    [InlineData(BillingFrequency.Quarterly, "2026-11-17", "2026-10-01", "2026-12-31")]
+    [InlineData(BillingFrequency.HalfYearly, "2026-03-02", "2026-01-01", "2026-06-30")]
+    [InlineData(BillingFrequency.Yearly, "2026-03-02", "2026-01-01", "2026-12-31")]
+    public void Billing_periods(BillingFrequency f, string date, string start, string end)
+    {
+        var (s, e) = FeeRules.Period(f, DateOnly.Parse(date));
+        Assert.Equal(DateOnly.Parse(start), s);
+        Assert.Equal(DateOnly.Parse(end), e);
+    }
+}
+
+public class ContactRuleTests
+{
+    [Theory]
+    [InlineData("9876543210", true)]
+    [InlineData("+91 98765 43210", true)]
+    [InlineData("09876543210", true)]
+    [InlineData("5876543210", false)]
+    [InlineData("98765", false)]
+    [InlineData("", false)]
+    public void Indian_mobile_validation(string value, bool valid) => Assert.Equal(valid, ContactRules.IsValidIndianMobile(value));
+
+    [Fact]
+    public void E164_normalisation() => Assert.Equal("+919876543210", ContactRules.ToE164("098765 43210"));
+}
+
+public class NotificationTargetTests
+{
+    private static readonly DateOnly On = new(2026, 11, 28);
+
+    private static Student Minor() => new()
+    {
+        Id = 1, StudentName = "Kid", MobileNumber = "9123456780", DateOfBirth = new DateOnly(2014, 1, 1),
+        GuardianMobile = "9000000001", GuardianEmail = "parent@example.com", Email = "kid@example.com",
+        NotificationRecipient = NotificationRecipient.Student, ChannelPreference = ChannelPreference.Both
+    };
+
+    [Fact]
+    public void Minor_is_redirected_to_guardian()
+    {
+        var targets = NotificationService.ResolveTargets(Minor(), On);
+        Assert.All(targets, t => Assert.Equal(NotificationRecipient.Guardian, t.RecipientType));
+        Assert.Contains(targets, t => t.Channel == NotificationChannel.Email && t.Address == "parent@example.com" && t.SuppressReason is null);
+    }
+
+    [Fact]
+    public void WhatsApp_requires_opt_in()
+    {
+        var s = Minor();
+        Assert.Equal("No WhatsApp opt-in recorded.", NotificationService.ResolveTargets(s, On).Single(t => t.Channel == NotificationChannel.WhatsApp).SuppressReason);
+        s.Consents.Add(new ContactConsent { Channel = NotificationChannel.WhatsApp, ContactValue = "+919000000001", IsOptedIn = true });
+        Assert.Null(NotificationService.ResolveTargets(s, On).Single(t => t.Channel == NotificationChannel.WhatsApp).SuppressReason);
+        s.Consents[0].IsOptedIn = false;
+        Assert.Equal("WhatsApp number has opted out.", NotificationService.ResolveTargets(s, On).Single(t => t.Channel == NotificationChannel.WhatsApp).SuppressReason);
+    }
+
+    [Fact]
+    public void Email_opt_out_is_respected()
+    {
+        var s = Minor();
+        s.Consents.Add(new ContactConsent { Channel = NotificationChannel.Email, ContactValue = "PARENT@example.com", IsOptedIn = false });
+        Assert.Equal("Email address has opted out.", NotificationService.ResolveTargets(s, On).Single(t => t.Channel == NotificationChannel.Email).SuppressReason);
+    }
+
+    [Fact]
+    public void Adult_both_recipients_produces_one_target_per_recipient_and_channel()
+    {
+        var s = Minor();
+        s.DateOfBirth = new DateOnly(1990, 1, 1);
+        s.NotificationRecipient = NotificationRecipient.Both;
+        Assert.Equal(4, NotificationService.ResolveTargets(s, On).Count);
+    }
+
+    [Fact]
+    public void No_channel_selected_is_suppressed()
+    {
+        var s = Minor();
+        s.ChannelPreference = ChannelPreference.None;
+        Assert.All(NotificationService.ResolveTargets(s, On), t => Assert.NotNull(t.SuppressReason));
+    }
+}
+
+public class FinancialEntryValidationTests
+{
+    private static ActivityCategory Coach => new() { Id = SeedData.CoachCategoryId, Name = "Coach", RequiresStudent = true };
+    private static ActivityCategory Turf => new()
+    {
+        Id = SeedData.TurfCategoryId, Name = "Turf",
+        DetailFields = [new CategoryDetailField { Id = 9, Label = "Slot", IsRequired = true, IsActive = true }]
+    };
+
+    [Fact]
+    public void Negative_and_zero_amounts_rejected()
+    {
+        var input = new FinancialEntryInput { EntryDate = new(2026, 11, 1), CategoryId = 3, GpPay = -5 };
+        Assert.Contains(FinancialEntryService.Validate(input, new ActivityCategory { Id = 3 }), e => e.Contains("negative"));
+        input.GpPay = 0;
+        Assert.Contains(FinancialEntryService.Validate(input, new ActivityCategory { Id = 3 }), e => e.Contains("Enter a GP Pay"));
+    }
+
+    [Fact]
+    public void Coaching_income_requires_student()
+        => Assert.Contains(FinancialEntryService.Validate(new FinancialEntryInput { EntryDate = new(2026, 11, 1), Cash = 100 }, Coach),
+            e => e.Contains("student"));
+
+    [Fact]
+    public void Required_detail_fields_enforced()
+    {
+        var input = new FinancialEntryInput { EntryDate = new(2026, 11, 1), Cash = 100 };
+        Assert.Contains(FinancialEntryService.Validate(input, Turf), e => e.Contains("Slot is required"));
+        input.Details.Add(new DetailValue(9, "Slot", "6-7 PM"));
+        Assert.Empty(FinancialEntryService.Validate(input, Turf));
+    }
+
+    [Fact]
+    public void Row_totals_are_income_minus_expense()
+    {
+        var row = new FinancialEntryRow(1, default, 2, "Turf", null, null, TransactionType.Expense, FinancialEntryKind.Normal, 200, 300,
+            null, null, null, null, false, false, false, [], Guid.Empty);
+        Assert.Equal(0, row.Income);
+        Assert.Equal(500, row.Expense);
+        Assert.Equal(-500, row.Total);
+    }
+}

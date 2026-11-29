@@ -1,0 +1,363 @@
+@page "/fees"
+@attribute [Authorize(Policy = Policies.StudentsView)]
+@inherits AppComponentBase
+@inject FeeService FeeSvc
+@inject LookupService Lookups
+
+<PageTitle>Student Fees · Turf &amp; Coaching</PageTitle>
+
+<div class="page-head">
+    <h1>Student Fees &amp; Payments</h1>
+    @if (canRecord)
+    {
+        <div class="d-flex gap-2 align-items-end">
+            <div>
+                <label class="form-label small mb-0">Billing month</label>
+                <input type="month" class="form-control form-control-sm" value="@genMonth" @onchange="e => genMonth = e.Value?.ToString()" />
+            </div>
+            <button class="btn btn-outline-dark btn-sm" @onclick="Generate" disabled="@Busy">Generate invoices</button>
+        </div>
+    }
+</div>
+
+<AlertBar Error="@ErrorMessage" Success="@SuccessMessage" OnDismiss="ClearMessages" />
+
+@if (duplicateWarning is not null)
+{
+    <div class="alert alert-warning d-flex flex-wrap gap-2 align-items-center">
+        <span>@duplicateWarning</span>
+        <button class="btn btn-warning btn-sm" @onclick="ConfirmDuplicate">Post anyway</button>
+        <button class="btn btn-outline-secondary btn-sm" @onclick="() => duplicateWarning = null">Cancel</button>
+    </div>
+}
+
+<div class="filter-bar">
+    <div class="flex-grow-1"><label class="form-label small">Search</label><input class="form-control form-control-sm" placeholder="Name, mobile or code" @bind="filter.Search" @bind:after="Load" /></div>
+    <div>
+        <label class="form-label small">Coach</label>
+        <select class="form-select form-select-sm" @bind="filter.CoachId" @bind:after="Load">
+            <option value="">All</option>
+            @foreach (var c in coaches) { <option value="@c.Id">@c.Text</option> }
+        </select>
+    </div>
+    <div>
+        <label class="form-label small">Activity</label>
+        <select class="form-select form-select-sm" @bind="filter.ActivityId" @bind:after="Load">
+            <option value="">All</option>
+            @foreach (var a in activities) { <option value="@a.Id">@a.Name</option> }
+        </select>
+    </div>
+    <div>
+        <label class="form-label small">Payment status</label>
+        <select class="form-select form-select-sm" @bind="filter.Status" @bind:after="Load">
+            <option value="">All</option>
+            @foreach (var s in new[] { InvoiceStatus.Outstanding, InvoiceStatus.PartiallyPaid, InvoiceStatus.Paid, InvoiceStatus.Overdue }) { <option value="@s">@Label(s)</option> }
+        </select>
+    </div>
+    <div class="form-check align-self-end mb-1">
+        <input class="form-check-input" type="checkbox" id="inact" @bind="filter.IncludeInactive" @bind:after="Load" />
+        <label class="form-check-label small" for="inact">Include inactive</label>
+    </div>
+</div>
+
+<section class="panel p-0">
+    <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle mb-0 data-table">
+            <thead>
+                <tr>
+                    <th>Student</th><th>Code</th><th>Mobile</th><th>Coach</th><th>Activity</th>
+                    <th class="text-end">Fee amount</th><th class="text-end">Fee due</th><th class="text-end">Amount paid</th>
+                    <th class="text-end">Balance due</th><th>Last payment</th><th>Status</th><th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var r in rows)
+                {
+                    <tr class="@(selected == r.StudentId ? "table-active" : "")">
+                        <td class="fw-semibold">@r.StudentName</td>
+                        <td class="text-muted small">@r.StudentCode</td>
+                        <td>@r.MobileNumber</td>
+                        <td>@r.CoachName</td>
+                        <td>@r.Activity</td>
+                        <td class="text-end">@Inr(r.FeeAmount)</td>
+                        <td class="text-end">@Inr(r.FeeDue)</td>
+                        <td class="text-end">@Inr(r.AmountPaid) @if (r.Credit > 0) { <small class="text-success d-block">credit @Inr(r.Credit)</small> }</td>
+                        <td class="text-end @(r.BalanceDue > 0 ? "text-danger fw-semibold" : "")">@Inr(r.BalanceDue)</td>
+                        <td>@D(r.LastPaymentDate)</td>
+                        <td>@if (r.PaymentStatus is { } st) { <StatusBadge Text="@Label(st)" /> } else { <span class="text-muted small">No invoices</span> }</td>
+                        <td class="text-end"><button class="btn btn-outline-primary btn-sm" @onclick="() => Select(r.StudentId)">@(selected == r.StudentId ? "Close" : "Open")</button></td>
+                    </tr>
+                    @if (selected == r.StudentId)
+                    {
+                        <tr class="detail-row"><td colspan="12">@StudentPanel(r)</td></tr>
+                    }
+                }
+                @if (rows.Count == 0)
+                {
+                    <tr><td colspan="12" class="text-center text-muted py-4">No students match the filters.</td></tr>
+                }
+            </tbody>
+            <tfoot class="grand-total">
+                <tr>
+                    <th colspan="6" class="text-end">Totals</th>
+                    <th class="text-end">@Inr(rows.Sum(r => r.FeeDue))</th>
+                    <th class="text-end">@Inr(rows.Sum(r => r.AmountPaid))</th>
+                    <th class="text-end">@Inr(rows.Sum(r => r.BalanceDue))</th>
+                    <th colspan="3"></th>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+</section>
+
+@code {
+    private FeeFilter filter = new();
+    private List<StudentFeeRow> rows = [];
+    private List<LookupItem> coaches = [];
+    private List<Activity> activities = [];
+    private int? selected;
+    private List<InvoiceRow> invoices = [];
+    private List<PaymentRow> payments = [];
+    private FeePaymentInput pay = new();
+    private string? duplicateWarning;
+    private bool canRecord, canAdjust;
+    private string? genMonth = DateTime.Today.ToString("yyyy-MM");
+    private int? adjustInvoice;
+    private decimal? adjustAmount;
+    private string? adjustReason;
+    private int? reverseId;
+    private string? reverseReason;
+    private bool showManual;
+    private DateOnly manStart = new(DateTime.Today.Year, DateTime.Today.Month, 1);
+    private DateOnly manEnd = new DateOnly(DateTime.Today.Year, DateTime.Today.Month, 1).AddMonths(1).AddDays(-1);
+    private DateOnly manDue = new DateOnly(DateTime.Today.Year, DateTime.Today.Month, 1).AddDays(10);
+    private decimal? manAmount;
+    private string? manRemarks;
+
+    protected override async Task OnInitializedAsync()
+    {
+        canRecord = await CurrentUser.IsAuthorizedAsync(Policies.FeesRecord);
+        canAdjust = await CurrentUser.IsAuthorizedAsync(Policies.FinanceEdit);
+        coaches = await Lookups.GetCoachesAsync(false);
+        activities = await Lookups.GetActivitiesAsync();
+        await Load();
+    }
+
+    private async Task Load() => await RunAsync(async () => rows = await FeeSvc.GetOverviewAsync(filter));
+
+    private async Task Select(int studentId)
+    {
+        ClearMessages();
+        duplicateWarning = null;
+        if (selected == studentId) { selected = null; return; }
+        selected = studentId;
+        pay = new FeePaymentInput { StudentId = studentId, PaymentDate = Today, Method = PaymentMethod.Cash };
+        var fee = rows.First(r => r.StudentId == studentId);
+        manAmount = fee.FeeAmount > 0 ? fee.FeeAmount : null;
+        await LoadStudent();
+    }
+
+    private async Task LoadStudent()
+    {
+        if (selected is not { } id) return;
+        invoices = await FeeSvc.GetInvoicesAsync(id);
+        payments = await FeeSvc.GetPaymentsAsync(id, null, null);
+    }
+
+    private async Task Refresh(string message)
+    {
+        await Load();
+        await LoadStudent();
+        SuccessMessage = message;
+    }
+
+    private async Task Generate()
+    {
+        if (!DateOnly.TryParse((genMonth ?? "") + "-01", out var d)) { ErrorMessage = "Select a billing month."; return; }
+        var n = 0;
+        if (await RunAsync(async () => n = await FeeSvc.GenerateInvoicesAsync(d)))
+            await Refresh(n == 0 ? "No new invoices – all active students are already billed for this period." : $"{n} invoice(s) generated.");
+    }
+
+    private async Task RecordPayment(bool confirmDuplicate = false)
+    {
+        pay.ConfirmPossibleDuplicate = confirmDuplicate;
+        try
+        {
+            if (await RunAsync(() => FeeSvc.RecordPaymentAsync(pay), rethrowDuplicate: true))
+            {
+                duplicateWarning = null;
+                var amount = pay.Amount;
+                pay = new FeePaymentInput { StudentId = pay.StudentId, PaymentDate = Today, Method = pay.Method };
+                await Refresh($"Payment of {Inr(amount)} recorded.");
+            }
+        }
+        catch (PossibleDuplicatePaymentException ex)
+        {
+            duplicateWarning = ex.Message;
+        }
+    }
+
+    private Task ConfirmDuplicate() => RecordPayment(true);
+
+    private async Task Adjust()
+    {
+        if (adjustInvoice is not { } id) return;
+        if (await RunAsync(() => FeeSvc.AddAdjustmentAsync(id, adjustAmount ?? 0, adjustReason ?? "")))
+        {
+            adjustInvoice = null;
+            await Refresh("Adjustment recorded.");
+        }
+    }
+
+    private async Task CancelInvoice(int id)
+    {
+        if (await RunAsync(() => FeeSvc.CancelInvoiceAsync(id, "Cancelled from fees view")))
+            await Refresh("Invoice cancelled.");
+    }
+
+    private async Task CreateManual()
+    {
+        if (selected is not { } sid) return;
+        if (await RunAsync(() => FeeSvc.CreateInvoiceAsync(sid, manStart, manEnd, manDue, manAmount ?? 0, manRemarks)))
+        {
+            showManual = false;
+            await Refresh("Invoice created.");
+        }
+    }
+
+    private async Task Reverse(PaymentRow p)
+    {
+        if (await RunAsync(() => FeeSvc.ReversePaymentAsync(p.Id, p.Version, reverseReason ?? "")))
+        {
+            reverseId = null;
+            await Refresh($"Receipt {p.ReceiptNumber} reversed.");
+        }
+    }
+
+    private RenderFragment StudentPanel(StudentFeeRow r) => __builder =>
+    {
+        <div class="fee-panel">
+            @if (canRecord)
+            {
+                <div class="sub-panel">
+                    <h3>Record payment</h3>
+                    <div class="d-flex flex-wrap gap-2 align-items-end">
+                        <div><label class="form-label small mb-0">Date</label><input type="date" class="form-control form-control-sm" @bind="pay.PaymentDate" /></div>
+                        <div style="width:9rem"><label class="form-label small mb-0">Amount *</label><MoneyInput Value="@(pay.Amount == 0 ? null : pay.Amount)" ValueChanged="v => pay.Amount = v ?? 0" /></div>
+                        <div>
+                            <label class="form-label small mb-0">Method</label>
+                            <select class="form-select form-select-sm" @bind="pay.Method">
+                                <option value="@PaymentMethod.Cash">Cash</option>
+                                <option value="@PaymentMethod.GPPay">GP Pay</option>
+                            </select>
+                        </div>
+                        <div><label class="form-label small mb-0">Reference @(pay.Method == PaymentMethod.GPPay ? "*" : "")</label><input class="form-control form-control-sm" @bind="pay.TransactionReference" placeholder="UPI / receipt no." /></div>
+                        <div class="flex-grow-1"><label class="form-label small mb-0">Remarks</label><input class="form-control form-control-sm" @bind="pay.Remarks" /></div>
+                        <button class="btn btn-success btn-sm" @onclick="() => RecordPayment()" disabled="@Busy">Post receipt</button>
+                    </div>
+                    <div class="form-text">Applied to the oldest outstanding invoice first; any excess is kept as credit. The receipt also appears in the financial grid (Coach · Income) and is counted once.</div>
+                </div>
+            }
+
+            <div class="sub-panel">
+                <div class="d-flex justify-content-between align-items-center">
+                    <h3>Invoices</h3>
+                    @if (canRecord) { <button class="btn btn-outline-secondary btn-sm" @onclick="() => showManual = !showManual">＋ Manual invoice</button> }
+                </div>
+                @if (showManual)
+                {
+                    <div class="d-flex flex-wrap gap-2 align-items-end mb-2">
+                        <div><label class="form-label small mb-0">Period start</label><input type="date" class="form-control form-control-sm" @bind="manStart" /></div>
+                        <div><label class="form-label small mb-0">Period end</label><input type="date" class="form-control form-control-sm" @bind="manEnd" /></div>
+                        <div><label class="form-label small mb-0">Due date</label><input type="date" class="form-control form-control-sm" @bind="manDue" /></div>
+                        <div style="width:9rem"><label class="form-label small mb-0">Amount</label><MoneyInput @bind-Value="manAmount" /></div>
+                        <div class="flex-grow-1"><label class="form-label small mb-0">Remarks</label><input class="form-control form-control-sm" @bind="manRemarks" /></div>
+                        <button class="btn btn-success btn-sm" @onclick="CreateManual">Create</button>
+                    </div>
+                }
+                <table class="table table-sm mb-0">
+                    <thead><tr><th>Invoice</th><th>Period</th><th>Due</th><th class="text-end">Amount</th><th class="text-end">Adjustments</th><th class="text-end">Paid</th><th class="text-end">Balance</th><th>Status</th><th></th></tr></thead>
+                    <tbody>
+                        @foreach (var i in invoices)
+                        {
+                            <tr class="@(i.Status == InvoiceStatus.Cancelled ? "text-muted text-decoration-line-through" : "")">
+                                <td>@i.InvoiceNumber</td>
+                                <td>@D(i.PeriodStart) – @D(i.PeriodEnd)</td>
+                                <td>@D(i.DueDate)</td>
+                                <td class="text-end">@Inr(i.Amount)</td>
+                                <td class="text-end">@(i.Adjustments == 0 ? "–" : Inr(-i.Adjustments))</td>
+                                <td class="text-end">@Inr(i.Paid)</td>
+                                <td class="text-end">@Inr(i.Balance)</td>
+                                <td><StatusBadge Text="@Label(i.Status)" /></td>
+                                <td class="text-end text-nowrap">
+                                    @if (canAdjust && i.Status != InvoiceStatus.Cancelled)
+                                    {
+                                        <button class="btn btn-link btn-sm" @onclick="() => { adjustInvoice = i.Id; adjustAmount = null; adjustReason = null; }">Adjust</button>
+                                        @if (i.Paid == 0) { <button class="btn btn-link btn-sm text-danger" @onclick="() => CancelInvoice(i.Id)">Cancel</button> }
+                                    }
+                                </td>
+                            </tr>
+                            @if (adjustInvoice == i.Id)
+                            {
+                                <tr>
+                                    <td colspan="9">
+                                        <div class="d-flex flex-wrap gap-2 align-items-end">
+                                            <div style="width:9rem"><label class="form-label small mb-0">Credit / discount</label><MoneyInput @bind-Value="adjustAmount" AllowNegative="true" /></div>
+                                            <div class="flex-grow-1"><label class="form-label small mb-0">Reason *</label><input class="form-control form-control-sm" @bind="adjustReason" /></div>
+                                            <button class="btn btn-success btn-sm" @onclick="Adjust">Save adjustment</button>
+                                            <button class="btn btn-outline-secondary btn-sm" @onclick="() => adjustInvoice = null">Cancel</button>
+                                        </div>
+                                        <div class="form-text">Positive amounts reduce the amount due; negative amounts (e.g. late fee) increase it.</div>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                        @if (!invoices.Any()) { <tr><td colspan="9" class="text-muted">No invoices yet.</td></tr> }
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="sub-panel">
+                <h3>Payment history</h3>
+                <table class="table table-sm mb-0">
+                    <thead><tr><th>Receipt</th><th>Date</th><th class="text-end">Amount</th><th>Method</th><th>Reference</th><th>Applied to</th><th>Status</th><th>By</th><th></th></tr></thead>
+                    <tbody>
+                        @foreach (var p in payments)
+                        {
+                            <tr>
+                                <td>@p.ReceiptNumber</td>
+                                <td>@D(p.PaymentDate)</td>
+                                <td class="text-end">@Inr(p.Amount)</td>
+                                <td>@Label(p.Method)</td>
+                                <td>@p.Reference</td>
+                                <td class="small">@p.AppliedTo</td>
+                                <td><StatusBadge Text="@p.Status.ToString()" />@if (p.ReversalReason is not null) { <small class="d-block text-muted">@p.ReversalReason</small> }</td>
+                                <td class="small text-muted">@p.CreatedBy</td>
+                                <td class="text-end">
+                                    @if (canAdjust && p.Status == FeePaymentStatus.Posted)
+                                    {
+                                        <button class="btn btn-link btn-sm text-danger" @onclick="() => { reverseId = p.Id; reverseReason = null; }">Reverse</button>
+                                    }
+                                </td>
+                            </tr>
+                            @if (reverseId == p.Id)
+                            {
+                                <tr>
+                                    <td colspan="9">
+                                        <div class="d-flex gap-2">
+                                            <input class="form-control form-control-sm" placeholder="Reason for reversal / refund *" @bind="reverseReason" />
+                                            <button class="btn btn-warning btn-sm text-nowrap" @onclick="() => Reverse(p)">Confirm reversal</button>
+                                            <button class="btn btn-outline-secondary btn-sm" @onclick="() => reverseId = null">Cancel</button>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                        @if (!payments.Any()) { <tr><td colspan="9" class="text-muted">No payments yet.</td></tr> }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    };
+}

@@ -1,0 +1,86 @@
+@page "/finance"
+@attribute [Authorize(Policy = Policies.FinanceView)]
+@inherits AppComponentBase
+@inject FinancialEntryService Finance
+@inject LookupService Lookups
+
+<PageTitle>Financial Management · Turf &amp; Coaching</PageTitle>
+
+<div class="page-head">
+    <h1>Financial Management</h1>
+</div>
+
+<AlertBar Error="@ErrorMessage" OnDismiss="ClearMessages" />
+
+<div class="filter-bar">
+    <div><label class="form-label small">From</label><input type="date" class="form-control form-control-sm" @bind="draft.From" /></div>
+    <div><label class="form-label small">To</label><input type="date" class="form-control form-control-sm" @bind="draft.To" /></div>
+    <div>
+        <label class="form-label small">Category</label>
+        <select class="form-select form-select-sm" @bind="draft.CategoryId">
+            <option value="">All</option>
+            @foreach (var c in categories) { <option value="@c.Id">@c.Name</option> }
+        </select>
+    </div>
+    <div>
+        <label class="form-label small">Type</label>
+        <select class="form-select form-select-sm" @bind="draft.Type">
+            <option value="">All</option>
+            <option value="@TransactionType.Income">Income</option>
+            <option value="@TransactionType.Expense">Expense</option>
+        </select>
+    </div>
+    <div>
+        <label class="form-label small">Payment</label>
+        <select class="form-select form-select-sm" @bind="draft.Method">
+            <option value="">All</option>
+            <option value="@PaymentMethod.GPPay">GP Pay</option>
+            <option value="@PaymentMethod.Cash">Cash</option>
+        </select>
+    </div>
+    <div class="flex-grow-1"><label class="form-label small">Student</label><SearchableSelect Items="students" @bind-Value="draft.StudentId" Placeholder="Any student" /></div>
+    <div class="flex-grow-1"><label class="form-label small">Search</label><input class="form-control form-control-sm" placeholder="Description / remarks" @bind="draft.Search" /></div>
+    <div class="align-self-end d-flex gap-1">
+        <button class="btn btn-dark btn-sm" @onclick="Apply">Apply</button>
+        <button class="btn btn-outline-secondary btn-sm" @onclick="Reset">Reset</button>
+    </div>
+</div>
+
+<SummaryCards Summary="summary" />
+
+<section class="panel">
+    <FinancialGrid Filter="filter" OnChanged="RefreshSummary" />
+</section>
+
+@code {
+    private FinanceFilter draft = new() { From = MonthStart, To = MonthEnd };
+    private FinanceFilter filter = new() { From = MonthStart, To = MonthEnd };
+    private FinancialSummary? summary;
+    private List<ActivityCategory> categories = [];
+    private List<LookupItem> students = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        categories = await Lookups.GetCategoriesAsync();
+        students = await Lookups.GetStudentsAsync(activeOnly: false);
+        await RefreshSummary();
+    }
+
+    private async Task Apply()
+    {
+        filter = new FinanceFilter
+        {
+            From = draft.From, To = draft.To, CategoryId = draft.CategoryId, Type = draft.Type, Method = draft.Method,
+            StudentId = draft.StudentId, Search = draft.Search
+        };
+        await RefreshSummary();
+    }
+
+    private async Task Reset()
+    {
+        draft = new FinanceFilter { From = MonthStart, To = MonthEnd };
+        await Apply();
+    }
+
+    private async Task RefreshSummary() => await RunAsync(async () => summary = await Finance.GetSummaryAsync(filter));
+}

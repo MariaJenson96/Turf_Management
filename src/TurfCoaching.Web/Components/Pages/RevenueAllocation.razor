@@ -1,0 +1,271 @@
+@page "/allocation"
+@attribute [Authorize(Policy = Policies.AllocationView)]
+@inherits AppComponentBase
+@inject AllocationService AllocationSvc
+@inject LookupService Lookups
+
+<PageTitle>Revenue Allocation · Turf &amp; Coaching</PageTitle>
+
+@* Amounts only: allocation percentages and the business remainder are never displayed in this view. *@
+<div class="page-head">
+    <h1>Revenue Allocation</h1>
+</div>
+
+<AlertBar Error="@ErrorMessage" Success="@SuccessMessage" OnDismiss="ClearMessages" />
+
+<div class="filter-bar">
+    <div><label class="form-label small">Month</label><input type="month" class="form-control form-control-sm" value="@month" @onchange="SetMonth" /></div>
+    <div><label class="form-label small">From</label><input type="date" class="form-control form-control-sm" @bind="from" /></div>
+    <div><label class="form-label small">To</label><input type="date" class="form-control form-control-sm" @bind="to" /></div>
+    <div>
+        <label class="form-label small">Coach</label>
+        <select class="form-select form-select-sm" @bind="coachId">
+            <option value="">All coaches</option>
+            @foreach (var c in coaches) { <option value="@c.Id">@c.Text</option> }
+        </select>
+    </div>
+    <div class="align-self-end"><button class="btn btn-dark btn-sm" @onclick="Load">Apply</button></div>
+</div>
+
+@if (totals is not null)
+{
+    <div class="summary-cards three">
+        <div class="kpi-card"><div class="kpi-title">Student fees collected</div><div class="kpi-value">@Inr(totals.FeesCollected)</div></div>
+        <div class="kpi-card"><div class="kpi-title">Coach amount</div><div class="kpi-value">@Inr(totals.CoachAmount)</div></div>
+        <div class="kpi-card"><div class="kpi-title">Admin amount</div><div class="kpi-value">@Inr(totals.AdminAmount)</div></div>
+    </div>
+}
+
+<section class="panel p-0">
+    <div class="panel-head px-3 pt-3"><h2>Student-wise allocation</h2></div>
+    <div class="table-responsive">
+        <table class="table table-sm table-hover mb-0 data-table">
+            <thead><tr><th>Student Name</th><th>Coach</th><th class="text-end">Total Amount Paid</th><th class="text-end">Coach Amount</th><th class="text-end">Admin Amount</th><th class="text-end">Remaining Balance</th></tr></thead>
+            <tbody>
+                @foreach (var r in students)
+                {
+                    <tr>
+                        <td class="fw-semibold"><button class="btn btn-link btn-sm p-0" @onclick="() => ShowLines(r.StudentId)">@r.StudentName</button></td>
+                        <td>@r.CoachName</td>
+                        <td class="text-end">@Inr(r.TotalAmountPaid)</td>
+                        <td class="text-end">@Inr(r.CoachAmount)</td>
+                        <td class="text-end">@Inr(r.AdminAmount)</td>
+                        <td class="text-end @(r.RemainingBalance > 0 ? "text-danger" : "")">@Inr(r.RemainingBalance)</td>
+                    </tr>
+                }
+                @if (!students.Any()) { <tr><td colspan="6" class="text-center text-muted py-3">No fee collections in this period.</td></tr> }
+            </tbody>
+            <tfoot class="grand-total">
+                <tr>
+                    <th colspan="2" class="text-end">Total</th>
+                    <th class="text-end">@Inr(students.Sum(s => s.TotalAmountPaid))</th>
+                    <th class="text-end">@Inr(students.Sum(s => s.CoachAmount))</th>
+                    <th class="text-end">@Inr(students.Sum(s => s.AdminAmount))</th>
+                    <th class="text-end">@Inr(students.Sum(s => s.RemainingBalance))</th>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+</section>
+
+<section class="panel p-0">
+    <div class="panel-head px-3 pt-3 flex-wrap gap-2">
+        <h2>Coach-wise</h2>
+        @if (coachRows.Any(c => c.CoachId is null))
+        {
+            <button class="btn btn-outline-secondary btn-sm" @onclick="Reattribute">Re-attribute unassigned</button>
+        }
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm mb-0 data-table">
+            <thead><tr><th>Coach</th><th class="text-end">Students</th><th class="text-end">Fees collected</th><th class="text-end">Coach amount</th><th class="text-end">In settlements</th><th class="text-end">Not yet settled</th></tr></thead>
+            <tbody>
+                @foreach (var c in coachRows)
+                {
+                    <tr class="@(c.CoachId is null ? "table-warning" : "")">
+                        <td class="fw-semibold">@c.CoachName</td><td class="text-end">@c.Students</td><td class="text-end">@Inr(c.FeesCollected)</td>
+                        <td class="text-end">@Inr(c.CoachAmount)</td><td class="text-end">@Inr(c.Settled)</td><td class="text-end">@Inr(c.Unsettled)</td>
+                    </tr>
+                }
+                @if (!coachRows.Any()) { <tr><td colspan="6" class="text-center text-muted py-3">No data.</td></tr> }
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<section class="panel">
+    <div class="panel-head flex-wrap gap-2">
+        <h2>Settlements</h2>
+        <button class="btn btn-primary btn-sm" @onclick="Generate" disabled="@Busy">Generate draft settlements (up to @D(to))</button>
+    </div>
+    <p class="small text-muted mb-2">Accrued allocations are not payouts. Drafts must be approved by an authorised user, then marked paid when the money is actually paid out. Reversed receipts after settlement flow into the next settlement as adjustments.</p>
+    <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+            <thead><tr><th>No.</th><th>Payee</th><th>Period</th><th class="text-end">Amount</th><th>Status</th><th>Approved</th><th>Paid</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var s in settlements)
+                {
+                    <tr>
+                        <td>@s.SettlementNumber</td>
+                        <td class="fw-semibold">@s.Payee <small class="text-muted">(@s.Lines lines)</small></td>
+                        <td>@D(s.PeriodStart) – @D(s.PeriodEnd)</td>
+                        <td class="text-end">@Inr(s.Amount)</td>
+                        <td><StatusBadge Text="@s.Status.ToString()" /></td>
+                        <td class="small">@s.ApprovedBy @Local(s.ApprovedAtUtc)</td>
+                        <td class="small">@s.PaidBy @Local(s.PaidAtUtc) @(s.PayoutMethod is { } pm ? Label(pm) : "") @s.PayoutReference</td>
+                        <td class="text-end text-nowrap">
+                            @if (s.Status == SettlementStatus.Draft)
+                            {
+                                @if (canApprove) { <button class="btn btn-success btn-sm" @onclick="() => Approve(s)">Approve</button> }
+                                <button class="btn btn-outline-danger btn-sm" @onclick="() => CancelDraft(s)">Cancel</button>
+                            }
+                            else if (s.Status == SettlementStatus.Approved && canApprove)
+                            {
+                                <button class="btn btn-outline-primary btn-sm" @onclick="() => { payId = s.Id; payMethod = PaymentMethod.GPPay; payRef = null; recordExpense = true; }">Mark paid…</button>
+                            }
+                        </td>
+                    </tr>
+                    @if (payId == s.Id)
+                    {
+                        <tr>
+                            <td colspan="8">
+                                <div class="d-flex flex-wrap gap-2 align-items-end">
+                                    <div>
+                                        <label class="form-label small mb-0">Paid via</label>
+                                        <select class="form-select form-select-sm" @bind="payMethod">
+                                            <option value="@PaymentMethod.GPPay">GP Pay</option>
+                                            <option value="@PaymentMethod.Cash">Cash</option>
+                                        </select>
+                                    </div>
+                                    <div><label class="form-label small mb-0">Reference</label><input class="form-control form-control-sm" @bind="payRef" /></div>
+                                    <div class="form-check mb-1">
+                                        <input class="form-check-input" type="checkbox" id="recExp" @bind="recordExpense" />
+                                        <label class="form-check-label small" for="recExp">Record as expense in financial grid</label>
+                                    </div>
+                                    <button class="btn btn-success btn-sm" @onclick="() => MarkPaid(s)">Confirm payout</button>
+                                    <button class="btn btn-outline-secondary btn-sm" @onclick="() => payId = null">Cancel</button>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                }
+                @if (!settlements.Any()) { <tr><td colspan="8" class="text-muted">No settlements for this period.</td></tr> }
+            </tbody>
+        </table>
+    </div>
+</section>
+
+@if (lines is not null)
+{
+    <section class="panel p-0">
+        <div class="panel-head px-3 pt-3">
+            <h2>Traceability · allocation lines</h2>
+            <button class="btn btn-outline-secondary btn-sm" @onclick="() => lines = null">Close</button>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-sm mb-0 data-table">
+                <thead><tr><th>Date</th><th>Receipt</th><th>Student</th><th>Coach</th><th>Type</th><th class="text-end">Fee amount</th><th class="text-end">Coach amount</th><th class="text-end">Admin amount</th><th>Coach settlement</th><th>Admin settlement</th></tr></thead>
+                <tbody>
+                    @foreach (var l in lines)
+                    {
+                        <tr class="@(l.IsVoided ? "text-muted text-decoration-line-through" : "")">
+                            <td>@D(l.AccrualDate)</td><td>@l.ReceiptNumber</td><td>@l.StudentName</td><td>@l.CoachName</td>
+                            <td>@(l.IsVoided ? "Voided" : Label(l.Kind))</td>
+                            <td class="text-end">@Inr(l.BaseAmount)</td><td class="text-end">@Inr(l.CoachAmount)</td><td class="text-end">@Inr(l.AdminAmount)</td>
+                            <td>@l.CoachSettlement</td><td>@l.AdminSettlement</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </section>
+}
+
+@code {
+    private string? month = DateTime.Today.ToString("yyyy-MM");
+    private DateOnly from = new(DateTime.Today.Year, DateTime.Today.Month, 1);
+    private DateOnly to = new DateOnly(DateTime.Today.Year, DateTime.Today.Month, 1).AddMonths(1).AddDays(-1);
+    private int? coachId;
+    private List<LookupItem> coaches = [];
+    private List<StudentAllocationRow> students = [];
+    private List<CoachAllocationRow> coachRows = [];
+    private List<SettlementRow> settlements = [];
+    private List<AllocationLineRow>? lines;
+    private AllocationTotals? totals;
+    private bool canApprove;
+    private int? payId;
+    private PaymentMethod payMethod = PaymentMethod.GPPay;
+    private string? payRef;
+    private bool recordExpense = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        canApprove = await CurrentUser.IsAuthorizedAsync(Policies.PayoutApprove);
+        coaches = await Lookups.GetCoachesAsync(false);
+        await Load();
+    }
+
+    private async Task SetMonth(ChangeEventArgs e)
+    {
+        month = e.Value?.ToString();
+        if (DateOnly.TryParse(month + "-01", out var d))
+        {
+            from = d;
+            to = d.AddMonths(1).AddDays(-1);
+            await Load();
+        }
+    }
+
+    private async Task Load() => await RunAsync(async () =>
+    {
+        students = await AllocationSvc.GetStudentAllocationsAsync(from, to, coachId);
+        coachRows = await AllocationSvc.GetCoachAllocationsAsync(from, to);
+        if (coachId is { } c) coachRows = coachRows.Where(r => r.CoachId == c).ToList();
+        totals = await AllocationSvc.GetTotalsAsync(from, to, coachId);
+        settlements = await AllocationSvc.GetSettlementsAsync(from, to);
+    });
+
+    private async Task ShowLines(int studentId)
+        => await RunAsync(async () => lines = await AllocationSvc.GetLinesAsync(from, to, coachId, studentId));
+
+    private async Task Generate()
+    {
+        var n = 0;
+        if (await RunAsync(async () => n = await AllocationSvc.GenerateDraftSettlementsAsync(from, to)))
+        {
+            await Load();
+            SuccessMessage = n == 0 ? "No unsettled allocations to include." : $"{n} draft settlement(s) created.";
+        }
+    }
+
+    private async Task Reattribute()
+    {
+        var n = 0;
+        if (await RunAsync(async () => n = await AllocationSvc.ReattributeUnassignedAsync()))
+        {
+            await Load();
+            SuccessMessage = $"{n} allocation line(s) attributed to a coach.";
+        }
+    }
+
+    private async Task Approve(SettlementRow s)
+    {
+        if (await RunAsync(() => AllocationSvc.ApproveAsync(s.Id, s.Version))) { await Load(); SuccessMessage = $"{s.SettlementNumber} approved."; }
+        else await Load();
+    }
+
+    private async Task MarkPaid(SettlementRow s)
+    {
+        if (await RunAsync(() => AllocationSvc.MarkPaidAsync(s.Id, s.Version, payMethod, payRef, recordExpense, null)))
+        {
+            payId = null;
+            await Load();
+            SuccessMessage = $"{s.SettlementNumber} marked paid.";
+        }
+    }
+
+    private async Task CancelDraft(SettlementRow s)
+    {
+        if (await RunAsync(() => AllocationSvc.CancelDraftAsync(s.Id, s.Version))) { await Load(); SuccessMessage = $"{s.SettlementNumber} cancelled."; }
+    }
+}
