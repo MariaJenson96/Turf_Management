@@ -36,7 +36,7 @@
         <label class="form-label small">Status</label>
         <select class="form-select form-select-sm" @bind="filter.Status" @bind:after="Load">
             <option value="">All</option>
-            @foreach (var s in Enum.GetValues<StudentStatus>()) { <option value="@s">@Label(s)</option> }
+            @foreach (var s in StatusOptions) { <option value="@s">@Label(s)</option> }
         </select>
     </div>
     <div><label class="form-label small">Joined from</label><input type="date" class="form-control form-control-sm" @bind="filter.JoinedFrom" @bind:after="Load" /></div>
@@ -53,7 +53,7 @@
         <table class="table table-sm table-hover align-middle mb-0 data-table">
             <thead>
                 <tr>
-                    <th>Code</th><th>Student</th><th>Mobile</th><th>Age</th><th>Activity</th><th>Coach</th><th>Joined</th>
+                    <th>Code</th><th>Student</th><th>Mobile</th><th>Activity</th><th>Coach</th><th>Joined</th>
                     <th class="text-end">Fee</th><th class="text-end">Paid</th><th class="text-end">Outstanding</th>
                     <th class="text-center" title="Present / Absent / Late / Excused">Attendance</th><th>Status</th><th></th>
                 </tr>
@@ -65,7 +65,6 @@
                         <td class="text-muted small">@s.StudentCode</td>
                         <td class="fw-semibold">@s.StudentName</td>
                         <td>@s.MobileNumber</td>
-                        <td>@s.Age</td>
                         <td>@s.Activity</td>
                         <td>@s.CoachName</td>
                         <td>@D(s.JoiningDate)</td>
@@ -100,12 +99,12 @@
                     </tr>
                     @if (edit is not null && edit.Id == s.Id)
                     {
-                        <tr class="editor-row"><td colspan="13">@Editor(edit)</td></tr>
+                        <tr class="editor-row"><td colspan="12">@Editor(edit)</td></tr>
                     }
                 }
                 @if (rows.Count == 0)
                 {
-                    <tr><td colspan="13" class="text-center text-muted py-4">No students match the filters.</td></tr>
+                    <tr><td colspan="12" class="text-center text-muted py-4">No students match the filters.</td></tr>
                 }
             </tbody>
         </table>
@@ -122,7 +121,8 @@
     private List<StudentCoachAssignment> history = [];
     private int? confirmDelete;
     private bool canManage;
-    private string? waNumber;
+    /// <summary>Students can only be Active or Inactive.</summary>
+    private static readonly StudentStatus[] StatusOptions = [StudentStatus.Active, StudentStatus.Inactive];
 
     protected override async Task OnInitializedAsync()
     {
@@ -148,6 +148,8 @@
         await RunAsync(async () =>
         {
             edit = await StudentSvc.GetAsync(id);
+            // Older records may be On Hold / Left; only Active and Inactive are offered now.
+            if (edit is not null && edit.Status is not (StudentStatus.Active or StudentStatus.Inactive)) edit.Status = StudentStatus.Inactive;
             history = await StudentSvc.GetAssignmentHistoryAsync(id);
         });
     }
@@ -183,34 +185,13 @@
         }
     }
 
-    private async Task SetConsent(NotificationChannel channel, string? contact, bool optIn)
-    {
-        if (edit is null || edit.Id == 0) return;
-        var id = edit.Id;
-        if (await RunAsync(() => StudentSvc.SetConsentAsync(id, channel, contact ?? "", optIn, "Front desk")))
-        {
-            edit = await StudentSvc.GetAsync(id);
-            SuccessMessage = optIn ? "Opt-in recorded." : "Opt-out recorded.";
-        }
-    }
-
-    private bool HasChannel(ChannelPreference c) => edit is not null && edit.ChannelPreference.HasFlag(c);
-
-    private void ToggleChannel(ChannelPreference c, bool on)
-    {
-        if (edit is null) return;
-        edit.ChannelPreference = on ? edit.ChannelPreference | c : edit.ChannelPreference & ~c;
-    }
-
     private RenderFragment Editor(Student s) => __builder =>
     {
-        var age = s.AgeOn(Today);
         <div class="form-grid">
             <div class="fg-title">@(s.Id == 0 ? "New student" : $"Edit {s.StudentCode}")</div>
             <div><label class="form-label small">Student name *</label><input class="form-control form-control-sm" @bind="s.StudentName" maxlength="120" /></div>
             <div><label class="form-label small">Mobile number *</label><input class="form-control form-control-sm" @bind="s.MobileNumber" maxlength="15" placeholder="10-digit mobile" /></div>
             <div><label class="form-label small">Email</label><input type="email" class="form-control form-control-sm" @bind="s.Email" /></div>
-            <div><label class="form-label small">Date of birth @(age is not null ? $"(age {age})" : "")</label><input type="date" class="form-control form-control-sm" @bind="s.DateOfBirth" /></div>
             <div>
                 <label class="form-label small">Gender</label>
                 <select class="form-select form-select-sm" @bind="s.Gender">
@@ -233,59 +214,12 @@
                     @foreach (var p in plans) { <option value="@p.Id">@p.Name (@Money.Inr(p.Amount) · @Label(p.Frequency))</option> }
                 </select>
             </div>
-            <div><label class="form-label small">Fee amount override</label><MoneyInput @bind-Value="s.FeeAmountOverride" Placeholder="Plan amount" /></div>
             <div>
                 <label class="form-label small">Status</label>
                 <select class="form-select form-select-sm" @bind="s.Status">
-                    @foreach (var st in Enum.GetValues<StudentStatus>()) { <option value="@st">@Label(st)</option> }
+                    @foreach (var st in StatusOptions) { <option value="@st">@Label(st)</option> }
                 </select>
             </div>
-            <div class="fg-wide"><label class="form-label small">Remarks</label><input class="form-control form-control-sm" @bind="s.Remarks" maxlength="500" /></div>
-
-            <div class="fg-title">Guardian &amp; absence notifications</div>
-            <div><label class="form-label small">Guardian name</label><input class="form-control form-control-sm" @bind="s.GuardianName" /></div>
-            <div><label class="form-label small">Guardian mobile</label><input class="form-control form-control-sm" @bind="s.GuardianMobile" /></div>
-            <div><label class="form-label small">Guardian email</label><input type="email" class="form-control form-control-sm" @bind="s.GuardianEmail" /></div>
-            <div>
-                <label class="form-label small">Notify</label>
-                <select class="form-select form-select-sm" @bind="s.NotificationRecipient">
-                    @foreach (var r in Enum.GetValues<NotificationRecipient>()) { <option value="@r">@Label(r)</option> }
-                </select>
-                @if (age is < 18) { <div class="form-text">Minor – messages go to the guardian.</div> }
-            </div>
-            <div>
-                <label class="form-label small d-block">Channels</label>
-                <div class="form-check form-check-inline">
-                    <input class="form-check-input" type="checkbox" id="chE" checked="@HasChannel(ChannelPreference.Email)" @onchange="e => ToggleChannel(ChannelPreference.Email, (bool)e.Value!)" />
-                    <label class="form-check-label small" for="chE">Email</label>
-                </div>
-                <div class="form-check form-check-inline">
-                    <input class="form-check-input" type="checkbox" id="chW" checked="@HasChannel(ChannelPreference.WhatsApp)" @onchange="e => ToggleChannel(ChannelPreference.WhatsApp, (bool)e.Value!)" />
-                    <label class="form-check-label small" for="chW">WhatsApp</label>
-                </div>
-            </div>
-            @if (s.Id != 0)
-            {
-                <div class="fg-wide">
-                    <label class="form-label small">WhatsApp / email consent</label>
-                    <div class="d-flex flex-wrap gap-2 align-items-center">
-                        <input class="form-control form-control-sm w-auto" placeholder="Mobile / email" @bind="waNumber" />
-                        <button class="btn btn-outline-success btn-sm" @onclick="() => SetConsent(NotificationChannel.WhatsApp, waNumber, true)">WhatsApp opt-in</button>
-                        <button class="btn btn-outline-danger btn-sm" @onclick="() => SetConsent(NotificationChannel.WhatsApp, waNumber, false)">WhatsApp opt-out</button>
-                        <button class="btn btn-outline-danger btn-sm" @onclick="() => SetConsent(NotificationChannel.Email, waNumber, false)">Email opt-out</button>
-                        <button class="btn btn-outline-success btn-sm" @onclick="() => SetConsent(NotificationChannel.Email, waNumber, true)">Email opt-in</button>
-                    </div>
-                    @if (s.Consents.Any())
-                    {
-                        <ul class="list-inline small mt-1 mb-0">
-                            @foreach (var c in s.Consents)
-                            {
-                                <li class="list-inline-item"><StatusBadge Text="@(c.IsOptedIn ? "Active" : "Inactive")" /> @c.Channel @c.ContactValue</li>
-                            }
-                        </ul>
-                    }
-                </div>
-            }
             @if (history.Any())
             {
                 <div class="fg-wide small text-muted">

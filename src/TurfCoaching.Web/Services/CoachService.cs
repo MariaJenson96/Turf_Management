@@ -59,7 +59,7 @@ public class CoachService(IAppDbContextFactory dbFactory, ICurrentUser currentUs
         if (c.JoiningDate == default) yield return "Joining date is required.";
         if (c.BaseSalary is < 0) yield return "Base salary cannot be negative.";
         if (c.CompensationType != CompensationType.RevenueShare && c.BaseSalary is null or 0)
-            yield return "Base salary is required for fixed or hybrid compensation.";
+            yield return "Monthly salary is required.";
         if (c.RevenueSharePercentage is < 0 or > 100) yield return "Revenue share must be between 0 and 100.";
     }
 

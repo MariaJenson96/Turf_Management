@@ -22,11 +22,11 @@ public static class SeedData
 
         b.Entity<CategoryDetailField>().HasData(
             new CategoryDetailField { Id = 1, ActivityCategoryId = TurfCategoryId, FieldKey = "slot", Label = "Time Slot", FieldType = DetailFieldType.TimeRange, SortOrder = 1 },
-            new CategoryDetailField { Id = 2, ActivityCategoryId = TurfCategoryId, FieldKey = "hours", Label = "Hours", FieldType = DetailFieldType.Number, SortOrder = 2 },
-            new CategoryDetailField { Id = 3, ActivityCategoryId = TurfCategoryId, FieldKey = "bookedBy", Label = "Booked By", FieldType = DetailFieldType.Text, SortOrder = 3 },
-            new CategoryDetailField { Id = 4, ActivityCategoryId = SwimmingPoolCategoryId, FieldKey = "sessionType", Label = "Session Type", FieldType = DetailFieldType.Text, SortOrder = 1 },
+            new CategoryDetailField { Id = 2, ActivityCategoryId = TurfCategoryId, FieldKey = "hours", Label = "Hours", FieldType = DetailFieldType.Number, SortOrder = 2, IsActive = false },
+            new CategoryDetailField { Id = 3, ActivityCategoryId = TurfCategoryId, FieldKey = "bookedBy", Label = "Booked By", FieldType = DetailFieldType.Text, SortOrder = 3, IsActive = false },
+            new CategoryDetailField { Id = 4, ActivityCategoryId = SwimmingPoolCategoryId, FieldKey = "sessionType", Label = "Session Type", FieldType = DetailFieldType.Text, SortOrder = 1, IsActive = false },
             new CategoryDetailField { Id = 5, ActivityCategoryId = SwimmingPoolCategoryId, FieldKey = "persons", Label = "No. of Persons", FieldType = DetailFieldType.Number, SortOrder = 2 },
-            new CategoryDetailField { Id = 6, ActivityCategoryId = SwimmingPoolCategoryId, FieldKey = "lane", Label = "Lane", FieldType = DetailFieldType.Text, SortOrder = 3 },
+            new CategoryDetailField { Id = 6, ActivityCategoryId = SwimmingPoolCategoryId, FieldKey = "lane", Label = "Lane", FieldType = DetailFieldType.Text, SortOrder = 3, IsActive = false },
             new CategoryDetailField { Id = 7, ActivityCategoryId = TurfCategoryId, FieldKey = "persons", Label = "No. of Persons", FieldType = DetailFieldType.Number, SortOrder = 4 },
             new CategoryDetailField { Id = 8, ActivityCategoryId = SwimmingPoolCategoryId, FieldKey = "slot", Label = "Time Slot", FieldType = DetailFieldType.TimeRange, SortOrder = 0 });
 

@@ -360,7 +360,7 @@ namespace TurfCoaching.Web.Data.Migrations
                             ActivityCategoryId = 2,
                             FieldKey = "hours",
                             FieldType = 2,
-                            IsActive = true,
+                            IsActive = false,
                             IsRequired = false,
                             Label = "Hours",
                             SortOrder = 2
@@ -371,7 +371,7 @@ namespace TurfCoaching.Web.Data.Migrations
                             ActivityCategoryId = 2,
                             FieldKey = "bookedBy",
                             FieldType = 1,
-                            IsActive = true,
+                            IsActive = false,
                             IsRequired = false,
                             Label = "Booked By",
                             SortOrder = 3
@@ -382,7 +382,7 @@ namespace TurfCoaching.Web.Data.Migrations
                             ActivityCategoryId = 3,
                             FieldKey = "sessionType",
                             FieldType = 1,
-                            IsActive = true,
+                            IsActive = false,
                             IsRequired = false,
                             Label = "Session Type",
                             SortOrder = 1
@@ -404,7 +404,7 @@ namespace TurfCoaching.Web.Data.Migrations
                             ActivityCategoryId = 3,
                             FieldKey = "lane",
                             FieldType = 1,
-                            IsActive = true,
+                            IsActive = false,
                             IsRequired = false,
                             Label = "Lane",
                             SortOrder = 3

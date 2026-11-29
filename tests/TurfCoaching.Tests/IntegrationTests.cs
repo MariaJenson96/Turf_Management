@@ -26,7 +26,7 @@ public class IntegrationTests(SqlServerFixture fx)
             Name = "Plan " + tag, Amount = fee, Frequency = BillingFrequency.Monthly, DueDays = 10, ValidFrom = new(2026, 1, 1), IsActive = true
         });
         var planId = (await S<LookupService>(sp).GetFeePlansAsync()).Single(p => p.Name == "Plan " + tag).Id;
-        var coachId = await S<CoachService>(sp).SaveAsync(new Coach { CoachName = "Coach " + tag, MobileNumber = "9876543210", JoiningDate = new(2026, 1, 1) });
+        var coachId = await S<CoachService>(sp).SaveAsync(new Coach { CoachName = "Coach " + tag, MobileNumber = "9876543210", JoiningDate = new(2026, 1, 1), BaseSalary = 20000m });
         var studentId = await S<StudentService>(sp).SaveAsync(new Student
         {
             StudentName = "Student " + tag, MobileNumber = "9123456780", JoiningDate = new(2026, 11, 1), AssignedCoachId = coachId,
@@ -305,8 +305,9 @@ public class IntegrationTests(SqlServerFixture fx)
         await InvoiceAsync(sp, studentId);
         await Assert.ThrowsAsync<BusinessRuleException>(() => S<StudentService>(sp).DeleteAsync(studentId));
         await Assert.ThrowsAsync<BusinessRuleException>(() => S<CoachService>(sp).DeleteAsync(coachId));
-        await S<StudentService>(sp).SetStatusAsync(studentId, StudentStatus.Left);
-        Assert.Equal(StudentStatus.Left, (await S<StudentService>(sp).GetAsync(studentId))!.Status);
+        await Assert.ThrowsAsync<BusinessRuleException>(() => S<StudentService>(sp).SetStatusAsync(studentId, StudentStatus.Left));
+        await S<StudentService>(sp).SetStatusAsync(studentId, StudentStatus.Inactive);
+        Assert.Equal(StudentStatus.Inactive, (await S<StudentService>(sp).GetAsync(studentId))!.Status);
     }
 
     [SkippableFact]

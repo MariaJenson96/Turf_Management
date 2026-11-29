@@ -95,6 +95,7 @@ public class StudentService(IAppDbContextFactory dbFactory, ICurrentUser current
         if (s.DateOfBirth is { } dob && dob > DateOnly.FromDateTime(DateTime.Today)) yield return "Date of birth cannot be in the future.";
         if (s.FeeAmountOverride is < 0) yield return "Fee amount cannot be negative.";
         if (s.JoiningDate == default) yield return "Joining date is required.";
+        if (s.Status is not (StudentStatus.Active or StudentStatus.Inactive)) yield return "Status must be Active or Inactive.";
     }
 
     public async Task<int> SaveAsync(Student model)
@@ -183,6 +184,7 @@ public class StudentService(IAppDbContextFactory dbFactory, ICurrentUser current
     public async Task SetStatusAsync(int id, StudentStatus status)
     {
         await currentUser.EnsureAsync(Policies.StudentsManage);
+        if (status is not (StudentStatus.Active or StudentStatus.Inactive)) throw new BusinessRuleException("Status must be Active or Inactive.");
         await using var db = await dbFactory.CreateAsync();
         var s = await db.Students.FindAsync(id) ?? throw new BusinessRuleException("Student not found.");
         s.Status = status;

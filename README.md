@@ -8,7 +8,7 @@ There is no internal Web API: Razor components call server-side C# services, and
 
 ## Top-level navigation (single level, no submenus)
 
-Dashboard · Financial Management · Students · Student Fees · Coaches · Attendance · Revenue Allocation · Reports ·
+Dashboard · Students · Student Fees · Coaches · Attendance · Revenue Allocation · Reports ·
 Notifications · Settings. Users see only the items their role allows.
 
 ## Getting started
@@ -143,13 +143,13 @@ TURF_TEST_SQL="Server=localhost,1433;User Id=sa;Password=<pwd>;TrustServerCertif
 |---|---|
 | Coach / admin % | 34% / 6% of fees **actually collected** (effective-dated rule; snapshotted on each allocation line). Settings → Allocation rules adds future rules. Percentages are never shown in the allocation view. |
 | Multiple coaches | The coach share goes to the student's **primary coach effective on the payment date** (assignment history is kept automatically when the coach changes). Unassigned accruals can be re-attributed before settlement. |
-| Coach salary | `CompensationType` (Revenue share / Fixed / Hybrid) and base salary are stored separately; accrued allocation is **not** a payout. Draft → Approved (Owner/Admin) → Paid; marking paid can post an expense in the grid. |
+| Coach salary | Coaches are on a fixed monthly salary (entered on the coach form; compensation type is no longer chosen). Revenue allocation still accrues the coach share separately; accrued allocation is **not** a payout. Draft → Approved (Owner/Admin) → Paid; marking paid can post an expense in the grid. |
 | Fee model | Fee plans with Monthly / Quarterly / Half-yearly / Yearly / One-time billing; per-student override; invoices generated per period. Partial payments, credits (overpayment) and adjustments are supported. |
 | Notification timing | Sent after a configurable delay (default 30 min) by a background worker, so a quick correction cancels the message. |
 | Recipient | Per-student choice (Student / Guardian / Both); **minors are always redirected to the guardian**. |
 | Channel | Per-student Email and/or WhatsApp. WhatsApp needs a recorded opt-in and uses an approved template; email is sent unless the address has opted out. Automation is **off** until enabled in Notifications. |
-| Turf / Pool fields | Configurable per category in Settings → Categories (seeded — Turf: Time Slot, Hours, Booked By, No. of Persons; Swimming Pool: Time Slot, Session Type, No. of Persons, Lane). Time Slot is a start–stop time picker; persons is a whole number. The Dashboard entry is a single row that is always open: Turf and Swimming Pool show Start, Stop and Persons inline (Coach shows the student picker); Financial Management keeps the full form. |
-| Menu | The six required views, plus Student Fees (§7 asks for a separate view), Reports, Notifications and Settings, all at the top level. |
+| Turf / Pool fields | Configurable per category in Settings → Categories; the Dashboard entry row shows each category's active fields inline. Active by default — Turf and Swimming Pool: Time Slot (Start–Stop, 12-hour AM/PM) and No. of Persons (whole number). Hours, Booked By, Session Type and Lane are seeded inactive. Coach shows the student picker. |
+| Menu | Dashboard (summary cards + the single financial grid), Students, Student Fees, Coaches, Attendance, Revenue Allocation, Reports, Notifications and Settings, all at the top level. The separate Financial Management view was removed; entries are made on the Dashboard. |
 
 ## Roles
 

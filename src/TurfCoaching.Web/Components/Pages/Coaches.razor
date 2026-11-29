@@ -26,13 +26,6 @@
         </select>
     </div>
     <div>
-        <label class="form-label small">Compensation</label>
-        <select class="form-select form-select-sm" @bind="filter.CompensationType" @bind:after="Load">
-            <option value="">All</option>
-            @foreach (var c in Enum.GetValues<CompensationType>()) { <option value="@c">@Label(c)</option> }
-        </select>
-    </div>
-    <div>
         <label class="form-label small">Status</label>
         <select class="form-select form-select-sm" @bind="filter.Status" @bind:after="Load">
             <option value="">All</option>
@@ -51,8 +44,8 @@
         <table class="table table-sm table-hover align-middle mb-0 data-table">
             <thead>
                 <tr>
-                    <th>Code</th><th>Coach</th><th>Mobile</th><th>Specialization</th><th>Joined</th><th>Compensation</th>
-                    @if (canSeePay) { <th class="text-end">Base salary</th> }
+                    <th>Code</th><th>Coach</th><th>Mobile</th><th>Specialization</th><th>Joined</th>
+                    @if (canSeePay) { <th class="text-end">Monthly salary</th> }
                     <th class="text-end">Active students</th><th>Status</th><th></th>
                 </tr>
             </thead>
@@ -65,7 +58,6 @@
                         <td>@c.MobileNumber</td>
                         <td>@c.Specialization</td>
                         <td>@D(c.JoiningDate)</td>
-                        <td>@Label(c.CompensationType)</td>
                         @if (canSeePay) { <td class="text-end">@Inr(c.BaseSalary)</td> }
                         <td class="text-end">@c.ActiveStudents</td>
                         <td><StatusBadge Text="@c.Status.ToString()" /></td>
@@ -95,12 +87,12 @@
                     </tr>
                     @if (edit is not null && edit.Id == c.Id)
                     {
-                        <tr class="editor-row"><td colspan="10">@Editor(edit)</td></tr>
+                        <tr class="editor-row"><td colspan="9">@Editor(edit)</td></tr>
                     }
                 }
                 @if (rows.Count == 0)
                 {
-                    <tr><td colspan="10" class="text-center text-muted py-4">No coaches match the filters.</td></tr>
+                    <tr><td colspan="9" class="text-center text-muted py-4">No coaches match the filters.</td></tr>
                 }
             </tbody>
         </table>
@@ -129,7 +121,7 @@
     private void StartNew()
     {
         ClearMessages();
-        edit = new Coach { JoiningDate = Today, Status = CoachStatus.Active, CompensationType = CompensationType.RevenueShare };
+        edit = new Coach { JoiningDate = Today, Status = CoachStatus.Active, CompensationType = CompensationType.FixedSalary };
     }
 
     private async Task StartEdit(int id)
@@ -184,15 +176,9 @@
                 </select>
             </div>
             <div><label class="form-label small">Joining date *</label><input type="date" class="form-control form-control-sm" @bind="c.JoiningDate" /></div>
-            <div>
-                <label class="form-label small">Compensation type</label>
-                <select class="form-select form-select-sm" @bind="c.CompensationType" disabled="@(!canSeePay && c.Id != 0)">
-                    @foreach (var t in Enum.GetValues<CompensationType>()) { <option value="@t">@Label(t)</option> }
-                </select>
-            </div>
             @if (canSeePay)
             {
-                <div><label class="form-label small">Base salary (monthly)</label><MoneyInput @bind-Value="c.BaseSalary" Placeholder="—" /></div>
+                <div><label class="form-label small">Monthly salary @(c.CompensationType == CompensationType.RevenueShare ? "" : "*")</label><MoneyInput @bind-Value="c.BaseSalary" Placeholder="—" /></div>
             }
             <div>
                 <label class="form-label small">Status</label>
@@ -200,8 +186,7 @@
                     @foreach (var st in Enum.GetValues<CoachStatus>()) { <option value="@st">@st</option> }
                 </select>
             </div>
-            <div class="fg-wide"><label class="form-label small">Remarks</label><input class="form-control form-control-sm" @bind="c.Remarks" maxlength="500" /></div>
-            <div class="fg-wide small text-muted">Revenue-share accruals are calculated from collected student fees using the configured allocation rule (see Revenue Allocation).</div>
+            <div class="fg-wide small text-muted">Coaches are paid a fixed monthly salary.</div>
             <div class="fg-actions">
                 <button class="btn btn-success btn-sm" @onclick="Save" disabled="@Busy">Save</button>
                 <button class="btn btn-outline-secondary btn-sm" @onclick="() => edit = null">Cancel</button>

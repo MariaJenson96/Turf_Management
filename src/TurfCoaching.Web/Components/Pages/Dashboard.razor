@@ -31,13 +31,10 @@
     <div class="panel-head">
         <h2>Financial entries <small class="text-muted fw-normal">· @period</small></h2>
     </div>
-    <FinancialGrid Filter="filter" OnChanged="RefreshSummary" AlwaysShowNewRow="true" Compact="true" InlineDetailFields="dashboardInlineFields" />
+    <FinancialGrid Filter="filter" OnChanged="RefreshSummary" />
 </section>
 
 @code {
-    // Dashboard entry is a single row: Turf / Swimming Pool show Start–Stop time and persons inline
-    // (like the Coach student picker). Financial Management keeps the full form.
-    private static readonly string[] dashboardInlineFields = ["slot", "persons"];
     private string period = "This month";
     private FinanceFilter filter = new() { From = MonthStart, To = MonthEnd };
     private FinancialSummary? summary;

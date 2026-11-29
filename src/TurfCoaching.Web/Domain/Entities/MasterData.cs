@@ -46,7 +46,7 @@ public class Coach : AuditableEntity
     public int? SpecializationActivityId { get; set; }
     public Activity? SpecializationActivity { get; set; }
     public DateOnly JoiningDate { get; set; }
-    public CompensationType CompensationType { get; set; } = CompensationType.RevenueShare;
+    public CompensationType CompensationType { get; set; } = CompensationType.FixedSalary;
     [Range(0, 99999999)] public decimal? BaseSalary { get; set; }
     /// <summary>Informational per-coach value; settlement calculation uses the effective-dated RevenueAllocationRule.</summary>
     [Range(0, 100)] public decimal? RevenueSharePercentage { get; set; }
