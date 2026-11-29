@@ -1,3 +1,4 @@
+using TurfCoaching.Web.Domain.Rules;
 using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
 using TurfCoaching.Web.Domain.Entities;
@@ -55,7 +56,7 @@ public class BankReconciliationService(IAppDbContextFactory dbFactory, ICurrentU
         await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
         var existing = await db.BankStatements.AsNoTracking().FirstOrDefaultAsync(s => s.FileSha256 == sha);
         if (existing is not null)
-            throw new BusinessRuleException($"This statement was already uploaded on {existing.CreatedAtUtc.ToLocalTime():dd-MMM-yyyy} ({existing.FileName}).");
+            throw new BusinessRuleException($"This statement was already uploaded on {AppTime.ToLocal(existing.CreatedAtUtc):dd-MMM-yyyy} ({existing.FileName}).");
 
         var hashes = parsed.Transactions.Select(t => t.RowHash).ToList();
         var known = (await db.BankTransactions.Where(t => hashes.Contains(t.RowHash)).Select(t => t.RowHash).ToListAsync()).ToHashSet();

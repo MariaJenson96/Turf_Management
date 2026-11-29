@@ -54,7 +54,9 @@ builder.Services.AddDbContextFactory<ApplicationDbContext>(options =>
 builder.Services.AddDatabaseDeveloperPageExceptionFilter();
 
 // Application services
-builder.Services.AddSingleton(TimeProvider.System);
+// Business clock: "today" follows App:TimeZone (default India Standard Time), whatever the server's time zone.
+AppTime.Configure(builder.Configuration["App:TimeZone"]);
+builder.Services.AddSingleton<TimeProvider, AppTimeProvider>();
 builder.Services.AddScoped<ICurrentUser, CurrentUser>();
 builder.Services.AddScoped<IAppDbContextFactory, AppDbContextFactory>();
 builder.Services.AddScoped<LookupService>();

@@ -99,7 +99,7 @@ public class StudentService(IAppDbContextFactory dbFactory, ICurrentUser current
         if (ContactRules.EmailError(s.GuardianEmail) is not null) yield return "Guardian email is not a valid email address.";
         if (!string.IsNullOrWhiteSpace(s.GuardianMobile) && !ContactRules.IsValidIndianMobile(s.GuardianMobile))
             yield return "Guardian mobile number is not valid.";
-        if (s.DateOfBirth is { } dob && dob > DateOnly.FromDateTime(DateTime.Today)) yield return "Date of birth cannot be in the future.";
+        if (s.DateOfBirth is { } dob && dob > DateOnly.FromDateTime(AppTime.TodayDateTime)) yield return "Date of birth cannot be in the future.";
         if (s.FeeAmountOverride is < 0) yield return "Fee amount cannot be negative.";
         if (s.JoiningDate == default) yield return "Joining date is required.";
         if (s.Status is not (StudentStatus.Active or StudentStatus.Inactive)) yield return "Status must be Active or Inactive.";
@@ -120,6 +120,12 @@ public class StudentService(IAppDbContextFactory dbFactory, ICurrentUser current
             entity = new Student();
             db.Students.Add(entity);
             model.Status = StudentStatus.Active; // new students always start Active
+            // The form has no notification section: absence notices go by email to the student's own (required) address.
+            if (model.ChannelPreference == ChannelPreference.None && !string.IsNullOrWhiteSpace(model.Email))
+            {
+                model.ChannelPreference = ChannelPreference.Email;
+                model.NotificationRecipient = NotificationRecipient.Student;
+            }
         }
         else
         {

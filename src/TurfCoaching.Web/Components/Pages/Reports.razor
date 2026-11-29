@@ -195,8 +195,8 @@
     ];
     private readonly HashSet<string> allowed = [];
     private string current = "fees";
-    private DateOnly from = new(DateTime.Today.Year, DateTime.Today.Month, 1);
-    private DateOnly to = DateOnly.FromDateTime(DateTime.Today);
+    private DateOnly from = new(AppTime.TodayDateTime.Year, AppTime.TodayDateTime.Month, 1);
+    private DateOnly to = DateOnly.FromDateTime(AppTime.TodayDateTime);
     private bool monthly;
     private int? categoryId, coachId, studentId;
     private PaymentMethod? method;

@@ -101,7 +101,7 @@
 </section>
 
 @code {
-    private NotificationFilter filter = new() { From = DateOnly.FromDateTime(DateTime.Today.AddDays(-30)) };
+    private NotificationFilter filter = new() { From = DateOnly.FromDateTime(AppTime.TodayDateTime.AddDays(-30)) };
     private List<NotificationRow> logs = [];
     private NotificationSetting? settings;
     private bool canManage;

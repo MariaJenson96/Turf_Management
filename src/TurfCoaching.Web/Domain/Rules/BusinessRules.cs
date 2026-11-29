@@ -93,6 +93,43 @@ public static class FeeRules
     }
 }
 
+/// <summary>
+/// The business clock. "Today" and displayed times follow the business time zone (India Standard Time by default,
+/// configurable via App:TimeZone), not the server's own time zone — a server running on UTC would otherwise start
+/// the next day at 5:30 AM IST.
+/// </summary>
+public static class AppTime
+{
+    public static TimeZoneInfo Zone { get; private set; } = Find("Asia/Kolkata");
+
+    public static void Configure(string? timeZoneId)
+    {
+        if (!string.IsNullOrWhiteSpace(timeZoneId)) Zone = Find(timeZoneId);
+    }
+
+    private static TimeZoneInfo Find(string id)
+    {
+        foreach (var candidate in new[] { id, id == "Asia/Kolkata" ? "India Standard Time" : id })
+        {
+            try { return TimeZoneInfo.FindSystemTimeZoneById(candidate); }
+            catch (Exception ex) when (ex is TimeZoneNotFoundException or InvalidTimeZoneException) { }
+        }
+        return TimeZoneInfo.CreateCustomTimeZone("IST", TimeSpan.FromHours(5.5), "India Standard Time", "India Standard Time");
+    }
+
+    public static DateTime Now => TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, Zone);
+    /// <summary>Today's date (midnight) in the business time zone.</summary>
+    public static DateTime TodayDateTime => Now.Date;
+    public static DateOnly Today => DateOnly.FromDateTime(Now);
+    public static DateTime ToLocal(DateTime utc) => TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), Zone);
+}
+
+/// <summary>TimeProvider whose local time zone is the business time zone (used by the services).</summary>
+public sealed class AppTimeProvider : TimeProvider
+{
+    public override TimeZoneInfo LocalTimeZone => AppTime.Zone;
+}
+
 public static class TimeText
 {
     /// <summary>12-hour time with uppercase AM/PM, e.g. "06:00 PM".</summary>

@@ -237,11 +237,11 @@
     private readonly Dictionary<int, CategoryDetailField> newFields = [];
 
     private List<RevenueAllocationRule> rules = [];
-    private DateOnly ruleFrom = DateOnly.FromDateTime(DateTime.Today.AddDays(1));
+    private DateOnly ruleFrom = DateOnly.FromDateTime(AppTime.TodayDateTime.AddDays(1));
     private decimal ruleCoach = 34, ruleAdmin = 6;
     private string? ruleNotes;
 
-    private static FeePlan NewPlan() => new() { ValidFrom = DateOnly.FromDateTime(DateTime.Today), DueDays = 10, IsActive = true };
+    private static FeePlan NewPlan() => new() { ValidFrom = DateOnly.FromDateTime(AppTime.TodayDateTime), DueDays = 10, IsActive = true };
 
     protected override async Task OnInitializedAsync() => await Show("Users");
 

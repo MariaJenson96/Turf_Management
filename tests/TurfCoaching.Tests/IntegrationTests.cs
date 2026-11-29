@@ -312,6 +312,18 @@ public class IntegrationTests(SqlServerFixture fx)
     }
 
     [SkippableFact]
+    public async Task New_students_get_email_absence_notices_by_default()
+    {
+        Skip.IfNot(fx.Available, "TURF_TEST_SQL not set");
+        await using var sp = Owner();
+        var (_, studentId) = await SeedStudentAsync(sp); // created without a channel, as the form does
+        var student = await S<StudentService>(sp).GetAsync(studentId);
+        Assert.Equal((ChannelPreference.Email, NotificationRecipient.Student), (student!.ChannelPreference, student.NotificationRecipient));
+        var target = Assert.Single(NotificationService.ResolveTargets(student, Today));
+        Assert.Equal((NotificationChannel.Email, student.Email, (string?)null), (target.Channel, target.Address, target.SuppressReason));
+    }
+
+    [SkippableFact]
     public async Task Masters_with_history_cannot_be_hard_deleted()
     {
         Skip.IfNot(fx.Available, "TURF_TEST_SQL not set");

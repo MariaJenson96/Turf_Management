@@ -121,16 +121,16 @@
     private FeePaymentInput pay = new();
     private string? duplicateWarning;
     private bool canRecord, canAdjust;
-    private string? genMonth = DateTime.Today.ToString("yyyy-MM");
+    private string? genMonth = AppTime.TodayDateTime.ToString("yyyy-MM");
     private int? adjustInvoice;
     private decimal? adjustAmount;
     private string? adjustReason;
     private int? reverseId;
     private string? reverseReason;
     private bool showManual;
-    private DateOnly manStart = new(DateTime.Today.Year, DateTime.Today.Month, 1);
-    private DateOnly manEnd = new DateOnly(DateTime.Today.Year, DateTime.Today.Month, 1).AddMonths(1).AddDays(-1);
-    private DateOnly manDue = new DateOnly(DateTime.Today.Year, DateTime.Today.Month, 1).AddDays(10);
+    private DateOnly manStart = new(AppTime.TodayDateTime.Year, AppTime.TodayDateTime.Month, 1);
+    private DateOnly manEnd = new DateOnly(AppTime.TodayDateTime.Year, AppTime.TodayDateTime.Month, 1).AddMonths(1).AddDays(-1);
+    private DateOnly manDue = new DateOnly(AppTime.TodayDateTime.Year, AppTime.TodayDateTime.Month, 1).AddDays(10);
     private decimal? manAmount;
     private string? manRemarks;
 

@@ -209,7 +209,7 @@ else
     }
 
     private string tab = "mark";
-    private DateOnly date = DateOnly.FromDateTime(DateTime.Today);
+    private DateOnly date = DateOnly.FromDateTime(AppTime.TodayDateTime);
     private int? coachId, activityId, sessionId, extraStudent;
     private List<LookupItem> coaches = [];
     private List<LookupItem> allStudents = [];
@@ -218,7 +218,7 @@ else
     private List<MarkRow> marks = [];
     private AttendanceSession? newSession;
 
-    private AttendanceReportFilter report = new() { From = new(DateTime.Today.Year, DateTime.Today.Month, 1), To = DateOnly.FromDateTime(DateTime.Today) };
+    private AttendanceReportFilter report = new() { From = new(AppTime.TodayDateTime.Year, AppTime.TodayDateTime.Month, 1), To = DateOnly.FromDateTime(AppTime.TodayDateTime) };
     private string historyView = "summary";
     private List<AttendanceSummaryRow> summaryRows = [];
     private List<AttendanceRecordRow> recordRows = [];
@@ -308,7 +308,7 @@ else
 
     private async Task ThisMonth()
     {
-        report.From = new DateOnly(DateTime.Today.Year, DateTime.Today.Month, 1);
+        report.From = new DateOnly(AppTime.TodayDateTime.Year, AppTime.TodayDateTime.Month, 1);
         report.To = report.From.AddMonths(1).AddDays(-1);
         await LoadHistory();
     }

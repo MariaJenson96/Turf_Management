@@ -265,6 +265,14 @@ public class FinancialEntryValidationTests
         => Assert.Equal(expected, TimeText.Of(new TimeOnly(h, m)));
 
     [Fact]
+    public void Business_clock_uses_india_time()
+    {
+        // 19:00 UTC on 28-Nov is already 00:30 on 29-Nov in India.
+        Assert.Equal(new DateTime(2026, 11, 29, 0, 30, 0), AppTime.ToLocal(new DateTime(2026, 11, 28, 19, 0, 0, DateTimeKind.Utc)));
+        Assert.Equal(TimeSpan.FromHours(5.5), AppTime.Zone.BaseUtcOffset);
+    }
+
+    [Fact]
     public void Time_range_parses_24_hour_values()
     {
         Assert.True(TimeRangeValue.TryParse("06:30-08:00", out var from, out var to));

@@ -182,9 +182,9 @@
 }
 
 @code {
-    private string? month = DateTime.Today.ToString("yyyy-MM");
-    private DateOnly from = new(DateTime.Today.Year, DateTime.Today.Month, 1);
-    private DateOnly to = new DateOnly(DateTime.Today.Year, DateTime.Today.Month, 1).AddMonths(1).AddDays(-1);
+    private string? month = AppTime.TodayDateTime.ToString("yyyy-MM");
+    private DateOnly from = new(AppTime.TodayDateTime.Year, AppTime.TodayDateTime.Month, 1);
+    private DateOnly to = new DateOnly(AppTime.TodayDateTime.Year, AppTime.TodayDateTime.Month, 1).AddMonths(1).AddDays(-1);
     private int? coachId;
     private List<LookupItem> coaches = [];
     private List<StudentAllocationRow> students = [];

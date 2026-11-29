@@ -309,7 +309,7 @@ public class FinancialEntryService(IAppDbContextFactory dbFactory, ICurrentUser 
         var e = await db.FinancialEntries.Include(x => x.Payments).FirstOrDefaultAsync(x => x.Id == id)
                 ?? throw new BusinessRuleException("Entry not found.");
         await EnsureEditableAsync(db, e);
-        var reversal = CreateReversal(e, reason, DateOnly.FromDateTime(DateTime.Today));
+        var reversal = CreateReversal(e, reason, DateOnly.FromDateTime(AppTime.TodayDateTime));
         db.FinancialEntries.Add(reversal);
         await db.SaveChangesAsync();
         return reversal.Id;

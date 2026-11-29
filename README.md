@@ -43,6 +43,11 @@ starting (e.g. after a reboot) the app retries for about a minute. The SQL login
 database and tables (`dbcreator` / `db_owner`). To manage the schema yourself instead, set
 `Database:ApplyMigrationsOnStartup` to `false` and run `dotnet ef database update`.
 
+**Business time zone**: "today" (Dashboard, defaults on every form) and all displayed times use `App:TimeZone`
+(default `Asia/Kolkata`), so the app behaves the same on a server set to UTC. Student, coach, invoice and receipt
+codes stay sequential: SQL Server's identity cache is switched off by a migration (skipped silently when the login
+lacks permission).
+
 In Development, if `Jwt:Key` is not set a temporary key is generated (everyone is signed out when the app restarts).
 
 ### First login
@@ -183,13 +188,13 @@ Top-level view that compares the income recorded in the app with the deposits on
 |---|---|
 | Coach / admin % | 34% / 6% of fees **actually collected** (effective-dated rule; snapshotted on each allocation line). Settings → Allocation rules adds future rules. Percentages are never shown in the allocation view. |
 | Multiple coaches | The coach share goes to the student's **primary coach effective on the payment date** (assignment history is kept automatically when the coach changes). Unassigned accruals can be re-attributed before settlement. |
-| Coach salary | Coaches are on a fixed monthly salary (entered on the coach form; compensation type is no longer chosen). Revenue allocation still accrues the coach share separately; accrued allocation is **not** a payout. Draft → Approved (Owner/Admin) → Paid; marking paid can post an expense in the grid. |
-| Fee model | Fee plans with Monthly / Quarterly / Half-yearly / Yearly / One-time billing; per-student override; invoices generated per period. Partial payments, credits (overpayment) and adjustments are supported. |
+| Coach salary | Coaches are on a fixed monthly salary (required on the coach form). Revenue allocation still accrues a 34% coach share from collected fees as in the original requirement — **to confirm** whether that share should continue now that coaches are salaried. Accrued allocation is **not** a payout: Draft → Approved (Owner/Admin) → Paid. |
+| Fee model | Fee plans with Monthly / Quarterly / Half-yearly / Yearly / One-time billing; every student must have a fee plan; invoices generated per period. Partial payments, credits (overpayment) and adjustments are supported. |
 | Notification timing | Sent after a configurable delay (default 30 min) by a background worker, so a quick correction cancels the message. |
-| Recipient | Per-student choice (Student / Guardian / Both); **minors are always redirected to the guardian**. |
-| Channel | Per-student Email and/or WhatsApp. WhatsApp needs a recorded opt-in and uses an approved template; email is sent unless the address has opted out. Automation is **off** until enabled in Notifications. |
+| Recipient | The student's own email address (required on the student form). The guardian fields were removed from the form; existing guardian settings are kept. |
+| Channel | New students get email absence notices by default. WhatsApp needs a recorded opt-in and an approved template; email is sent unless the address has opted out. Automation is **off** until enabled in Notifications. |
 | Turf / Pool fields | Configurable per category in Settings → Categories; the Dashboard entry row shows each category's active fields inline. Active by default — Turf and Swimming Pool: Time Slot (Start–Stop, 12-hour AM/PM) and No. of Persons (whole number). Hours, Booked By, Session Type and Lane are seeded inactive. Coach shows the student picker. |
-| Menu | Dashboard (summary cards + the single financial grid), Students, Student Fees, Coaches, Attendance, Revenue Allocation, Reports, Notifications and Settings, all at the top level. The separate Financial Management view was removed; entries are made on the Dashboard. |
+| Menu | Dashboard (summary cards + the single financial grid, opens on today), Bank Reconciliation, Students, Student Fees, Coaches, Attendance, Revenue Allocation, Reports, Notifications and Settings, all at the top level. Entries are made on the Dashboard. |
 
 ## Roles
 

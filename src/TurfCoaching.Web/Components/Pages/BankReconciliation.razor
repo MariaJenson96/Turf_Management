@@ -240,8 +240,8 @@
 
 @code {
     private ReconciliationGroup group = ReconciliationGroup.Day;
-    private DateOnly from = DateOnly.FromDateTime(DateTime.Today);
-    private DateOnly to = DateOnly.FromDateTime(DateTime.Today);
+    private DateOnly from = DateOnly.FromDateTime(AppTime.TodayDateTime);
+    private DateOnly to = DateOnly.FromDateTime(AppTime.TodayDateTime);
     private List<BankReconciliationRow> rows = [];
     private List<BankStatementRow> statements = [];
     private ReconciliationDayDetail? detail;

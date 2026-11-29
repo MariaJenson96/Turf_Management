@@ -1,3 +1,4 @@
+using TurfCoaching.Web.Domain.Rules;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -64,9 +65,9 @@ public abstract class AppComponentBase : ComponentBase
     protected static string Inr(decimal v) => Domain.Rules.Money.Inr(v);
     protected static string Inr(decimal? v) => v is null ? "" : Domain.Rules.Money.Inr(v.Value);
     protected static string D(DateOnly? d) => d?.ToString("dd-MMM-yyyy") ?? "";
-    protected static string Local(DateTime? utc) => utc is null ? "" : Domain.Rules.TimeText.Of(utc.Value.ToLocalTime());
+    protected static string Local(DateTime? utc) => utc is null ? "" : Domain.Rules.TimeText.Of(AppTime.ToLocal(utc.Value));
 
-    protected static DateOnly Today => DateOnly.FromDateTime(DateTime.Today);
+    protected static DateOnly Today => AppTime.Today;
     protected static DateOnly MonthStart => new(Today.Year, Today.Month, 1);
     protected static DateOnly MonthEnd => MonthStart.AddMonths(1).AddDays(-1);
 
