@@ -146,20 +146,25 @@ public class FinancialEntryService(IAppDbContextFactory dbFactory, ICurrentUser 
         if (gp < 0 || cash < 0) errors.Add("Amounts cannot be negative. Use Reverse to correct a posted entry.");
         if (gp + cash <= 0) errors.Add("Enter a GP Pay and/or Cash amount.");
         if (decimal.Round(gp, 2) != gp || decimal.Round(cash, 2) != cash) errors.Add("Amounts can have at most two decimal places.");
-        if (category is { RequiresStudent: true } && i.StudentId is null && i.Type == TransactionType.Income)
-            errors.Add("Select a student for coaching income.");
+        if (category is { RequiresStudent: true } && i.StudentId is null)
+            errors.Add("Select a student.");
+        // Every field shown for the category must be filled.
         if (category is not null)
-            foreach (var field in category.DetailFields.Where(f => f.IsActive && f.IsRequired))
-                if (string.IsNullOrWhiteSpace(i.Details.FirstOrDefault(d => d.FieldId == field.Id)?.Value))
-                    errors.Add($"{field.Label} is required.");
+            foreach (var field in category.DetailFields.Where(f => f.IsActive).OrderBy(f => f.SortOrder))
+            {
+                var value = i.Details.FirstOrDefault(d => d.FieldId == field.Id)?.Value;
+                if (field.FieldType == DetailFieldType.TimeRange)
+                {
+                    if (!TimeRangeValue.TryParse(value, out _, out _)) errors.Add($"{field.Label}: select a start and a stop time.");
+                }
+                else if (string.IsNullOrWhiteSpace(value)) errors.Add($"{field.Label} is required.");
+            }
         if (category is not null)
             foreach (var field in category.DetailFields.Where(f => f.IsActive && f.FieldType == DetailFieldType.TimeRange))
             {
                 var value = i.Details.FirstOrDefault(d => d.FieldId == field.Id)?.Value;
                 if (string.IsNullOrWhiteSpace(value)) continue;
-                if (!TimeRangeValue.TryParse(value, out var from, out var to))
-                    errors.Add($"{field.Label}: select both a start and an end time.");
-                else if (to <= from)
+                if (TimeRangeValue.TryParse(value, out var from, out var to) && to <= from)
                     errors.Add($"{field.Label}: the end time must be after the start time.");
             }
         if (category is not null)

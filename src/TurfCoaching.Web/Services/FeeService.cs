@@ -39,6 +39,11 @@ public class FeePaymentInput
     public string? Description { get; set; }
     /// <summary>Set after the user confirms a suspected duplicate (same student, date, amount, method).</summary>
     public bool ConfirmPossibleDuplicate { get; set; }
+    /// <summary>
+    /// Student Fees form: reference and remarks are mandatory. Receipts posted from the Dashboard row
+    /// (which has no reference / remarks fields) leave this off.
+    /// </summary>
+    public bool RequireAllFields { get; set; }
     public List<DetailValue> Details { get; set; } = [];
 }
 
@@ -173,6 +178,7 @@ public class FeeService(IAppDbContextFactory dbFactory, ICurrentUser currentUser
     {
         await currentUser.EnsureAsync(Policies.FeesRecord);
         if (amount <= 0) throw new BusinessRuleException("Invoice amount must be greater than zero.");
+        if (string.IsNullOrWhiteSpace(remarks)) throw new BusinessRuleException("Remarks are required.");
         if (periodEnd < periodStart) throw new BusinessRuleException("Period end must be after period start.");
         await using var db = await dbFactory.CreateAsync();
         await using var tx = await db.Database.BeginTransactionAsync();
@@ -231,6 +237,13 @@ public class FeeService(IAppDbContextFactory dbFactory, ICurrentUser currentUser
         if (decimal.Round(input.Amount, 2) != input.Amount) throw new BusinessRuleException("Amount can have at most two decimal places.");
         if (input.PaymentDate == default) throw new BusinessRuleException("Payment date is required.");
         if (input.PaymentDate > Today) throw new BusinessRuleException("Payment date cannot be in the future.");
+        if (input.RequireAllFields)
+        {
+            var missing = new List<string>();
+            if (string.IsNullOrWhiteSpace(input.TransactionReference)) missing.Add("Reference is required.");
+            if (string.IsNullOrWhiteSpace(input.Remarks)) missing.Add("Remarks are required.");
+            if (missing.Count > 0) throw new BusinessRuleException(string.Join(" ", missing));
+        }
         var reference = string.IsNullOrWhiteSpace(input.TransactionReference) ? null : input.TransactionReference.Trim();
 
         await using var db = await dbFactory.CreateAsync();

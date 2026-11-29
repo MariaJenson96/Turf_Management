@@ -173,15 +173,15 @@
                 @if (ContactRules.MobileError(c.MobileNumber) is { } mobileError) { <div class="invalid-feedback d-block">@mobileError</div> }
             </div>
             <div>
-                <label class="form-label small">Email</label>
+                <label class="form-label small">Email *</label>
                 <input type="text" inputmode="email" spellcheck="false" class="form-control form-control-sm email-input @(ContactRules.EmailError(c.Email) is null ? "" : "is-invalid")"
                        maxlength="200" autocomplete="off" placeholder="name@example.com" @bind="c.Email" />
                 @if (ContactRules.EmailError(c.Email) is { } emailError) { <div class="invalid-feedback d-block">@emailError</div> }
             </div>
             <div>
-                <label class="form-label small">Specialization</label>
+                <label class="form-label small">Specialization *</label>
                 <select class="form-select form-select-sm" @bind="c.SpecializationActivityId">
-                    <option value="">—</option>
+                    <option value="">— Select —</option>
                     @foreach (var a in activities) { <option value="@a.Id">@a.Name</option> }
                 </select>
             </div>
@@ -194,7 +194,7 @@
             {
                 @* New coaches are always Active; status is only changed when editing. *@
                 <div>
-                    <label class="form-label small">Status</label>
+                    <label class="form-label small">Status *</label>
                     <select class="form-select form-select-sm" @bind="c.Status">
                         @foreach (var st in Enum.GetValues<CoachStatus>()) { <option value="@st">@st</option> }
                     </select>

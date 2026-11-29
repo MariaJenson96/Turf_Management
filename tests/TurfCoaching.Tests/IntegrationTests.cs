@@ -23,20 +23,33 @@ public class IntegrationTests(SqlServerFixture fx)
         var tag = Guid.NewGuid().ToString("N")[..6];
         await S<LookupService>(sp).SaveFeePlanAsync(new FeePlan
         {
-            Name = "Plan " + tag, Amount = fee, Frequency = BillingFrequency.Monthly, DueDays = 10, ValidFrom = new(2026, 1, 1), IsActive = true
+            Name = "Plan " + tag, ActivityId = 1, Amount = fee, Frequency = BillingFrequency.Monthly, DueDays = 10, ValidFrom = new(2026, 1, 1), IsActive = true
         });
         var planId = (await S<LookupService>(sp).GetFeePlansAsync()).Single(p => p.Name == "Plan " + tag).Id;
-        var coachId = await S<CoachService>(sp).SaveAsync(new Coach { CoachName = "Coach " + tag, MobileNumber = "9876543210", JoiningDate = new(2026, 1, 1), BaseSalary = 20000m });
+        var coachId = await S<CoachService>(sp).SaveAsync(new Coach
+        {
+            CoachName = "Coach " + tag, MobileNumber = "9876543210", Email = $"c{tag}@example.com", SpecializationActivityId = 1,
+            JoiningDate = new(2026, 1, 1), BaseSalary = 20000m
+        });
         var studentId = await S<StudentService>(sp).SaveAsync(new Student
         {
             StudentName = "Student " + tag, MobileNumber = "9123456780", JoiningDate = new(2026, 11, 1), AssignedCoachId = coachId,
-            FeePlanId = planId, DateOfBirth = dob, Email = $"s{tag}@example.com", ChannelPreference = channels
+            FeePlanId = planId, DateOfBirth = dob, Email = $"s{tag}@example.com", ChannelPreference = channels,
+            Gender = Gender.Male, ActivityId = 1
         });
         return (coachId, studentId);
     }
 
+    /// <summary>Turf entries must carry every active detail field: Time Slot (Id 1) and No. of Persons (Id 7).</summary>
+    private static List<DetailValue> TurfDetails() => [new(1, "Time Slot", "06:00-07:00"), new(7, "No. of Persons", "5")];
+
+    private static AttendanceSession Session(int coachId, int hour) => new()
+    {
+        SessionDate = Today, StartTime = new(hour, 0), EndTime = new(hour + 1, 0), CoachId = coachId, ActivityId = 1, Name = "Batch " + hour
+    };
+
     private async Task<int> InvoiceAsync(IServiceProvider sp, int studentId, decimal amount = 3000m)
-        => await S<FeeService>(sp).CreateInvoiceAsync(studentId, new(2026, 11, 1), new(2026, 11, 30), new(2026, 11, 10), amount, null);
+        => await S<FeeService>(sp).CreateInvoiceAsync(studentId, new(2026, 11, 1), new(2026, 11, 30), new(2026, 11, 10), amount, "Test invoice");
 
     [SkippableFact]
     public async Task Partial_payment_updates_balance_ledger_and_allocation_without_double_counting()
@@ -106,7 +119,7 @@ public class IntegrationTests(SqlServerFixture fx)
         Assert.Equal(1000m, row.Credit);
         Assert.Equal(0m, row.BalanceDue);
 
-        await fees.CreateInvoiceAsync(studentId, new(2026, 12, 1), new(2026, 12, 31), new(2026, 12, 10), 3000, null);
+        await fees.CreateInvoiceAsync(studentId, new(2026, 12, 1), new(2026, 12, 31), new(2026, 12, 10), 3000, "December invoice");
         var dec = (await fees.GetInvoicesAsync(studentId)).Single(i => i.PeriodStart.Month == 12);
         Assert.Equal(1000m, dec.Paid);
         Assert.Equal(2000m, dec.Balance);
@@ -195,11 +208,13 @@ public class IntegrationTests(SqlServerFixture fx)
             var other = await S<StudentService>(sp).SaveAsync(new Student
             {
                 StudentName = "Unmarked kid", MobileNumber = "9000000009", JoiningDate = Today, AssignedCoachId = coachId,
-                ChannelPreference = ChannelPreference.Email, Email = "u@example.com"
+                ChannelPreference = ChannelPreference.Email, Email = "u@example.com", Gender = Gender.Female, ActivityId = 1,
+                FeePlanId = (await S<StudentService>(sp).GetAsync(absentee))!.FeePlanId
             });
             var att = S<AttendanceService>(sp);
-            var sessionId = await att.CreateSessionAsync(new AttendanceSession { SessionDate = Today, StartTime = new(7, 0), CoachId = coachId });
             await Assert.ThrowsAsync<BusinessRuleException>(() => att.CreateSessionAsync(new AttendanceSession { SessionDate = Today, StartTime = new(7, 0), CoachId = coachId }));
+            var sessionId = await att.CreateSessionAsync(Session(coachId, 7));
+            await Assert.ThrowsAsync<BusinessRuleException>(() => att.CreateSessionAsync(Session(coachId, 7)));
 
             Assert.Equal(1, await att.MarkAsync(sessionId, [new AttendanceMark(absentee, AttendanceStatus.Absent, null), new AttendanceMark(other, null, null)]));
             Assert.Equal(0, await att.MarkAsync(sessionId, [new AttendanceMark(absentee, AttendanceStatus.Absent, null)])); // no duplicate row
@@ -259,7 +274,7 @@ public class IntegrationTests(SqlServerFixture fx)
         {
             var (coachId, studentId) = await SeedStudentAsync(sp, dob: new DateOnly(1995, 1, 1), channels: ChannelPreference.Email);
             var att = S<AttendanceService>(sp);
-            var sessionId = await att.CreateSessionAsync(new AttendanceSession { SessionDate = Today, StartTime = new(8, 0), CoachId = coachId });
+            var sessionId = await att.CreateSessionAsync(Session(coachId, 8));
             await att.MarkAsync(sessionId, [new AttendanceMark(studentId, AttendanceStatus.Absent, null)]);
 
             var email = S<FakeEmailProvider>(sp);
@@ -328,7 +343,8 @@ public class IntegrationTests(SqlServerFixture fx)
 
         var turfId = await finance.SaveAsync(new FinancialEntryInput
         {
-            EntryDate = new(2026, 6, 15), CategoryId = 2, Type = TransactionType.Income, GpPay = 1200, Description = "it-turf-" + studentId
+            EntryDate = new(2026, 6, 15), CategoryId = 2, Type = TransactionType.Income, GpPay = 1200, Description = "it-turf-" + studentId,
+            Details = TurfDetails()
         });
         var f = new FinanceFilter { Search = "it-turf-" + studentId };
         var turf = (await finance.GetEntriesAsync(f)).Single();
@@ -346,9 +362,11 @@ public class IntegrationTests(SqlServerFixture fx)
         await using var sp = Owner();
         var finance = S<FinancialEntryService>(sp);
         var tag = "conc-" + Guid.NewGuid().ToString("N")[..6];
-        var id = await finance.SaveAsync(new FinancialEntryInput { EntryDate = new(2026, 5, 1), CategoryId = 2, Cash = 100, Description = tag });
+        // Missing Time Slot / Persons is refused.
+        await Assert.ThrowsAsync<BusinessRuleException>(() => finance.SaveAsync(new FinancialEntryInput { EntryDate = new(2026, 5, 1), CategoryId = 2, Cash = 100 }));
+        var id = await finance.SaveAsync(new FinancialEntryInput { EntryDate = new(2026, 5, 1), CategoryId = 2, Cash = 100, Description = tag, Details = TurfDetails() });
         var row = (await finance.GetEntriesAsync(new FinanceFilter { Search = tag })).Single();
-        var input = new FinancialEntryInput { Id = id, EntryDate = row.EntryDate, CategoryId = 2, Cash = 200, Description = tag, Version = row.Version };
+        var input = new FinancialEntryInput { Id = id, EntryDate = row.EntryDate, CategoryId = 2, Cash = 200, Description = tag, Version = row.Version, Details = TurfDetails() };
         await finance.SaveAsync(input);
         input.Cash = 300; // still holding the old version
         await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => finance.SaveAsync(input));

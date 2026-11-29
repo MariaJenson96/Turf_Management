@@ -182,6 +182,7 @@
     private async Task RecordPayment(bool confirmDuplicate = false)
     {
         pay.ConfirmPossibleDuplicate = confirmDuplicate;
+        pay.RequireAllFields = true;
         try
         {
             if (await RunAsync(() => FeeSvc.RecordPaymentAsync(pay), rethrowDuplicate: true))
@@ -243,17 +244,17 @@
                 <div class="sub-panel">
                     <h3>Record payment</h3>
                     <div class="d-flex flex-wrap gap-2 align-items-end">
-                        <div><label class="form-label small mb-0">Date</label><input type="date" class="form-control form-control-sm" @bind="pay.PaymentDate" /></div>
+                        <div><label class="form-label small mb-0">Date *</label><input type="date" class="form-control form-control-sm" @bind="pay.PaymentDate" /></div>
                         <div style="width:9rem"><label class="form-label small mb-0">Amount *</label><MoneyInput Value="@(pay.Amount == 0 ? null : pay.Amount)" ValueChanged="v => pay.Amount = v ?? 0" /></div>
                         <div>
-                            <label class="form-label small mb-0">Method</label>
+                            <label class="form-label small mb-0">Method *</label>
                             <select class="form-select form-select-sm" @bind="pay.Method">
                                 <option value="@PaymentMethod.Cash">Cash</option>
                                 <option value="@PaymentMethod.GPPay">GP Pay</option>
                             </select>
                         </div>
-                        <div><label class="form-label small mb-0">Reference</label><input class="form-control form-control-sm" @bind="pay.TransactionReference" placeholder="UPI / receipt no." /></div>
-                        <div class="flex-grow-1"><label class="form-label small mb-0">Remarks</label><input class="form-control form-control-sm" @bind="pay.Remarks" /></div>
+                        <div><label class="form-label small mb-0">Reference *</label><input class="form-control form-control-sm" @bind="pay.TransactionReference" placeholder="UPI / receipt no." /></div>
+                        <div class="flex-grow-1"><label class="form-label small mb-0">Remarks *</label><input class="form-control form-control-sm" @bind="pay.Remarks" /></div>
                         <button class="btn btn-success btn-sm" @onclick="() => RecordPayment()" disabled="@Busy">Post receipt</button>
                     </div>
                     <div class="form-text">Applied to the oldest outstanding invoice first; any excess is kept as credit. The receipt also appears in the financial grid (Coach · Income) and is counted once.</div>
@@ -268,11 +269,11 @@
                 @if (showManual)
                 {
                     <div class="d-flex flex-wrap gap-2 align-items-end mb-2">
-                        <div><label class="form-label small mb-0">Period start</label><input type="date" class="form-control form-control-sm" @bind="manStart" /></div>
-                        <div><label class="form-label small mb-0">Period end</label><input type="date" class="form-control form-control-sm" @bind="manEnd" /></div>
-                        <div><label class="form-label small mb-0">Due date</label><input type="date" class="form-control form-control-sm" @bind="manDue" /></div>
-                        <div style="width:9rem"><label class="form-label small mb-0">Amount</label><MoneyInput @bind-Value="manAmount" /></div>
-                        <div class="flex-grow-1"><label class="form-label small mb-0">Remarks</label><input class="form-control form-control-sm" @bind="manRemarks" /></div>
+                        <div><label class="form-label small mb-0">Period start *</label><input type="date" class="form-control form-control-sm" @bind="manStart" /></div>
+                        <div><label class="form-label small mb-0">Period end *</label><input type="date" class="form-control form-control-sm" @bind="manEnd" /></div>
+                        <div><label class="form-label small mb-0">Due date *</label><input type="date" class="form-control form-control-sm" @bind="manDue" /></div>
+                        <div style="width:9rem"><label class="form-label small mb-0">Amount *</label><MoneyInput @bind-Value="manAmount" /></div>
+                        <div class="flex-grow-1"><label class="form-label small mb-0">Remarks *</label><input class="form-control form-control-sm" @bind="manRemarks" /></div>
                         <button class="btn btn-success btn-sm" @onclick="CreateManual">Create</button>
                     </div>
                 }
@@ -303,7 +304,7 @@
                                 <tr>
                                     <td colspan="9">
                                         <div class="d-flex flex-wrap gap-2 align-items-end">
-                                            <div style="width:9rem"><label class="form-label small mb-0">Credit / discount</label><MoneyInput @bind-Value="adjustAmount" AllowNegative="true" /></div>
+                                            <div style="width:9rem"><label class="form-label small mb-0">Credit / discount *</label><MoneyInput @bind-Value="adjustAmount" AllowNegative="true" /></div>
                                             <div class="flex-grow-1"><label class="form-label small mb-0">Reason *</label><input class="form-control form-control-sm" @bind="adjustReason" /></div>
                                             <button class="btn btn-success btn-sm" @onclick="Adjust">Save adjustment</button>
                                             <button class="btn btn-outline-secondary btn-sm" @onclick="() => adjustInvoice = null">Cancel</button>

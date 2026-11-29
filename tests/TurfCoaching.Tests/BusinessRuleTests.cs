@@ -227,8 +227,8 @@ public class FinancialEntryValidationTests
     [InlineData("18:00-20:00", null)]
     [InlineData("18:00:00-20:00:00", null)]
     [InlineData("20:00-18:00", "end time must be after")]
-    [InlineData("18:00-", "select both")]
-    [InlineData("6-8 PM", "select both")]
+    [InlineData("18:00-", "select a start and a stop time")]
+    [InlineData("6-8 PM", "select a start and a stop time")]
     public void Time_slot_range_is_validated(string value, string? error)
     {
         var input = new FinancialEntryInput { EntryDate = new(2026, 11, 1), Cash = 100, Details = [new DetailValue(1, "Time Slot", value)] };
@@ -269,6 +269,39 @@ public class FinancialEntryValidationTests
     {
         Assert.True(TimeRangeValue.TryParse("06:30-08:00", out var from, out var to));
         Assert.Equal((new TimeOnly(6, 30), new TimeOnly(8, 0)), (from, to));
+    }
+
+    [Fact]
+    public void Every_active_detail_field_and_coach_student_are_required()
+    {
+        var turf = new ActivityCategory
+        {
+            Id = SeedData.TurfCategoryId, Name = "Turf",
+            DetailFields =
+            [
+                new CategoryDetailField { Id = 1, Label = "Time Slot", FieldType = DetailFieldType.TimeRange, IsActive = true, SortOrder = 1 },
+                new CategoryDetailField { Id = 7, FieldKey = "persons", Label = "No. of Persons", FieldType = DetailFieldType.Number, IsActive = true, SortOrder = 4 },
+                new CategoryDetailField { Id = 2, Label = "Hours", FieldType = DetailFieldType.Number, IsActive = false }
+            ]
+        };
+        var errors = FinancialEntryService.Validate(new FinancialEntryInput { EntryDate = new(2026, 11, 1), Cash = 100 }, turf);
+        Assert.Contains(errors, e => e.Contains("Time Slot: select a start and a stop time"));
+        Assert.Contains(errors, e => e.Contains("No. of Persons is required"));
+        Assert.DoesNotContain(errors, e => e.Contains("Hours"));
+
+        var coachExpense = new FinancialEntryInput { EntryDate = new(2026, 11, 1), Cash = 100, Type = TransactionType.Expense };
+        Assert.Contains(FinancialEntryService.Validate(coachExpense, Coach), e => e.Contains("Select a student"));
+    }
+
+    [Fact]
+    public void Student_and_coach_forms_require_every_field()
+    {
+        var studentErrors = StudentService.Validate(new Student { StudentName = "A", MobileNumber = "9876543210", JoiningDate = new(2026, 1, 1) }).ToList();
+        foreach (var expected in new[] { "Email is required", "Select a gender", "Select a sport", "Select an assigned coach", "Select a fee plan" })
+            Assert.Contains(studentErrors, e => e.Contains(expected));
+        var coachErrors = CoachService.Validate(new Coach { CoachName = "B", MobileNumber = "9876543210", JoiningDate = new(2026, 1, 1), BaseSalary = 1000 }).ToList();
+        Assert.Contains(coachErrors, e => e.Contains("Email is required"));
+        Assert.Contains(coachErrors, e => e.Contains("Select a specialization"));
     }
 
     [Fact]

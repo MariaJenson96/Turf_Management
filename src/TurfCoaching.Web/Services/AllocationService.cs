@@ -267,8 +267,8 @@ public class AllocationService(IAppDbContextFactory dbFactory, ICurrentUser curr
     public async Task MarkPaidAsync(int id, Guid version, PaymentMethod method, string? reference, bool recordExpense, string? remarks)
     {
         await currentUser.EnsureAsync(Policies.PayoutApprove);
-        if (method == PaymentMethod.GPPay && string.IsNullOrWhiteSpace(reference))
-            throw new BusinessRuleException("Transaction reference is required for GP Pay payouts.");
+        if (string.IsNullOrWhiteSpace(reference))
+            throw new BusinessRuleException("Payout reference is required.");
         await using var db = await dbFactory.CreateAsync();
         await using var tx = await db.Database.BeginTransactionAsync();
         var s = await LoadForUpdate(db, id, version);

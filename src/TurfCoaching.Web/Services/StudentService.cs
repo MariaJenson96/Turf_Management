@@ -90,7 +90,12 @@ public class StudentService(IAppDbContextFactory dbFactory, ICurrentUser current
     {
         if (string.IsNullOrWhiteSpace(s.StudentName)) yield return "Student name is required.";
         if (!ContactRules.IsValidIndianMobile(s.MobileNumber)) yield return ContactRules.MobileError(s.MobileNumber) ?? "Mobile number is required.";
-        if (ContactRules.EmailError(s.Email) is { } emailError) yield return emailError;
+        if (string.IsNullOrWhiteSpace(s.Email)) yield return "Email is required.";
+        else if (ContactRules.EmailError(s.Email) is { } emailError) yield return emailError;
+        if (s.Gender == Gender.NotSpecified) yield return "Select a gender.";
+        if (s.ActivityId is null) yield return "Select a sport / activity.";
+        if (s.AssignedCoachId is null) yield return "Select an assigned coach.";
+        if (s.FeePlanId is null) yield return "Select a fee plan.";
         if (ContactRules.EmailError(s.GuardianEmail) is not null) yield return "Guardian email is not a valid email address.";
         if (!string.IsNullOrWhiteSpace(s.GuardianMobile) && !ContactRules.IsValidIndianMobile(s.GuardianMobile))
             yield return "Guardian mobile number is not valid.";

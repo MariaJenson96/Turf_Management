@@ -56,7 +56,9 @@ public class CoachService(IAppDbContextFactory dbFactory, ICurrentUser currentUs
     {
         if (string.IsNullOrWhiteSpace(c.CoachName)) yield return "Coach name is required.";
         if (!ContactRules.IsValidIndianMobile(c.MobileNumber)) yield return ContactRules.MobileError(c.MobileNumber) ?? "Mobile number is required.";
-        if (ContactRules.EmailError(c.Email) is { } emailError) yield return emailError;
+        if (string.IsNullOrWhiteSpace(c.Email)) yield return "Email is required.";
+        else if (ContactRules.EmailError(c.Email) is { } emailError) yield return emailError;
+        if (c.SpecializationActivityId is null) yield return "Select a specialization.";
         if (c.JoiningDate == default) yield return "Joining date is required.";
         if (c.BaseSalary is < 0) yield return "Base salary cannot be negative.";
         if (c.CompensationType != CompensationType.RevenueShare && c.BaseSalary is null or 0)

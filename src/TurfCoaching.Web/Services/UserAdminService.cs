@@ -28,6 +28,7 @@ public class UserAdminService(IAppDbContextFactory dbFactory, ICurrentUser curre
         await currentUser.EnsureAsync(Policies.SettingsManage);
         userName = (userName ?? "").Trim();
         if (userName.Length < 3) throw new BusinessRuleException("User name must have at least 3 characters.");
+        if (string.IsNullOrWhiteSpace(fullName)) throw new BusinessRuleException("Full name is required.");
         if (!Roles.All.Contains(role)) throw new BusinessRuleException("Select a valid role.");
         if (!PasswordPolicy.IsValid(password)) throw new BusinessRuleException("Password: " + PasswordPolicy.Description);
         await using var db = await dbFactory.CreateAsync();

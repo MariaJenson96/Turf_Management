@@ -43,9 +43,9 @@
     {
         <section class="panel inline-form">
             <div class="d-flex flex-wrap gap-2 align-items-end">
-                <div><label class="form-label small mb-0">Date</label><input type="date" class="form-control form-control-sm" @bind="newSession.SessionDate" /></div>
-                <div><label class="form-label small mb-0">Start</label><TimePicker12 Value="newSession.StartTime" ValueChanged="v => newSession.StartTime = v ?? newSession.StartTime" AllowEmpty="false" AriaLabel="Start time" /></div>
-                <div><label class="form-label small mb-0">End</label><TimePicker12 @bind-Value="newSession.EndTime" AriaLabel="End time" /></div>
+                <div><label class="form-label small mb-0">Date *</label><input type="date" class="form-control form-control-sm" @bind="newSession.SessionDate" /></div>
+                <div><label class="form-label small mb-0">Start *</label><TimePicker12 Value="newSession.StartTime" ValueChanged="v => newSession.StartTime = v ?? newSession.StartTime" AllowEmpty="false" AriaLabel="Start time" /></div>
+                <div><label class="form-label small mb-0">End *</label><TimePicker12 @bind-Value="newSession.EndTime" AriaLabel="End time" /></div>
                 <div style="min-width:12rem">
                     <label class="form-label small mb-0">Coach *</label>
                     <select class="form-select form-select-sm" @bind="newSession.CoachId">
@@ -54,13 +54,13 @@
                     </select>
                 </div>
                 <div>
-                    <label class="form-label small mb-0">Activity</label>
+                    <label class="form-label small mb-0">Activity *</label>
                     <select class="form-select form-select-sm" @bind="newSession.ActivityId">
-                        <option value="">Any (all coach's students)</option>
+                        <option value="">— Select —</option>
                         @foreach (var a in activities) { <option value="@a.Id">@a.Name</option> }
                     </select>
                 </div>
-                <div class="flex-grow-1"><label class="form-label small mb-0">Name / group</label><input class="form-control form-control-sm" @bind="newSession.Name" placeholder="e.g. Morning batch" /></div>
+                <div class="flex-grow-1"><label class="form-label small mb-0">Name / group *</label><input class="form-control form-control-sm" @bind="newSession.Name" placeholder="e.g. Morning batch" /></div>
                 <button class="btn btn-success btn-sm" @onclick="CreateSession">Create</button>
                 <button class="btn btn-outline-secondary btn-sm" @onclick="() => newSession = null">Cancel</button>
             </div>

@@ -380,7 +380,7 @@
                     </select>
                     @if (cat?.RequiresStudent == true)
                     {
-                        <SearchableSelect Items="students" @bind-Value="e.StudentId" Placeholder="Search student…" CssClass="flex-grow-1" />
+                        <SearchableSelect Items="students" @bind-Value="e.StudentId" Placeholder="Search student… *" CssClass="flex-grow-1" />
                     }
                     @if (cat is not null)
                     {
@@ -420,16 +420,16 @@
         if (f.FieldType == DetailFieldType.TimeRange)
         {
             <div class="inline-field" title="@f.Label">
-                <span class="inline-label">Start</span>
+                <span class="inline-label">Start *</span>
                 <TimePicker12 AriaLabel="Start time" Value="RangeTime(e, f, true)" ValueChanged="v => SetRangeTime(e, f, true, v)" />
-                <span class="inline-label">Stop</span>
+                <span class="inline-label">Stop *</span>
                 <TimePicker12 AriaLabel="Stop time" Value="RangeTime(e, f, false)" ValueChanged="v => SetRangeTime(e, f, false, v)" />
             </div>
         }
         else if (f.FieldType == DetailFieldType.Number)
         {
             <div class="inline-field" title="@f.Label">
-                <span class="inline-label">@(f.FieldKey == "persons" ? "Persons" : f.Label)</span>
+                <span class="inline-label">@(f.FieldKey == "persons" ? "Persons" : f.Label) *</span>
                 <input class="form-control form-control-sm inline-number int-input" type="text" inputmode="numeric" maxlength="4"
                        aria-label="@f.Label" placeholder="0" value="@DetailValue(e, f)" @onchange="ev => SetDetail(e, f, ev.Value?.ToString())" />
             </div>
@@ -437,13 +437,13 @@
         else if (f.FieldType == DetailFieldType.Time)
         {
             <div class="inline-field" title="@f.Label">
-                <span class="inline-label">@f.Label</span>
+                <span class="inline-label">@f.Label *</span>
                 <TimePicker12 AriaLabel="@f.Label" Value="TimeValue(e, f)" ValueChanged="v => SetDetailTime(e, f, v)" />
             </div>
         }
         else
         {
-            <input class="form-control form-control-sm w-auto" placeholder="@f.Label" aria-label="@f.Label"
+            <input class="form-control form-control-sm w-auto" placeholder="@($"{f.Label} *")" aria-label="@f.Label"
                    type="@(f.FieldType switch { DetailFieldType.Date => "date", _ => "text" })"
                    value="@DetailValue(e, f)" @onchange="ev => SetDetail(e, f, ev.Value?.ToString())" />
         }

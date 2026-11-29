@@ -197,30 +197,30 @@
                 @if (ContactRules.MobileError(s.MobileNumber) is { } mobileError) { <div class="invalid-feedback d-block">@mobileError</div> }
             </div>
             <div>
-                <label class="form-label small">Email</label>
+                <label class="form-label small">Email *</label>
                 <input type="text" inputmode="email" spellcheck="false" class="form-control form-control-sm email-input @(ContactRules.EmailError(s.Email) is null ? "" : "is-invalid")"
                        maxlength="200" autocomplete="off" placeholder="name@example.com" @bind="s.Email" />
                 @if (ContactRules.EmailError(s.Email) is { } emailError) { <div class="invalid-feedback d-block">@emailError</div> }
             </div>
             <div>
-                <label class="form-label small">Gender</label>
+                <label class="form-label small">Gender *</label>
                 <select class="form-select form-select-sm" @bind="s.Gender">
-                    @foreach (var g in Enum.GetValues<Gender>()) { <option value="@g">@Label(g)</option> }
+                    @foreach (var g in Enum.GetValues<Gender>()) { <option value="@g">@(g == Gender.NotSpecified ? "— Select —" : Label(g))</option> }
                 </select>
             </div>
             <div>
-                <label class="form-label small">Sport / activity</label>
+                <label class="form-label small">Sport / activity *</label>
                 <select class="form-select form-select-sm" @bind="s.ActivityId">
-                    <option value="">—</option>
+                    <option value="">— Select —</option>
                     @foreach (var a in activities) { <option value="@a.Id">@a.Name</option> }
                 </select>
             </div>
-            <div><label class="form-label small">Assigned coach</label><SearchableSelect Items="coaches" @bind-Value="s.AssignedCoachId" Placeholder="Search coach…" /></div>
+            <div><label class="form-label small">Assigned coach *</label><SearchableSelect Items="coaches" @bind-Value="s.AssignedCoachId" Placeholder="Search coach…" /></div>
             <div><label class="form-label small">Joining date *</label><input type="date" class="form-control form-control-sm" @bind="s.JoiningDate" /></div>
             <div>
-                <label class="form-label small">Fee plan</label>
+                <label class="form-label small">Fee plan *</label>
                 <select class="form-select form-select-sm" @bind="s.FeePlanId">
-                    <option value="">—</option>
+                    <option value="">— Select —</option>
                     @foreach (var p in plans) { <option value="@p.Id">@p.Name (@Money.Inr(p.Amount) · @Label(p.Frequency))</option> }
                 </select>
             </div>
@@ -228,7 +228,7 @@
             {
                 @* New students are always Active; status is only changed when editing. *@
                 <div>
-                    <label class="form-label small">Status</label>
+                    <label class="form-label small">Status *</label>
                     <select class="form-select form-select-sm" @bind="s.Status">
                         @foreach (var st in StatusOptions) { <option value="@st">@Label(st)</option> }
                     </select>

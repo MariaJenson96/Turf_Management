@@ -52,7 +52,12 @@ public class AttendanceService(IAppDbContextFactory dbFactory, ICurrentUser curr
     public async Task<int> CreateSessionAsync(AttendanceSession input)
     {
         await currentUser.EnsureAsync(Policies.AttendanceMark);
-        if (input.CoachId == 0) throw new BusinessRuleException("Select a coach for the session.");
+        var missing = new List<string>();
+        if (input.CoachId == 0) missing.Add("Select a coach.");
+        if (input.ActivityId is null) missing.Add("Select an activity.");
+        if (input.EndTime is null) missing.Add("Select an end time.");
+        if (string.IsNullOrWhiteSpace(input.Name)) missing.Add("Enter a name / group.");
+        if (missing.Count > 0) throw new BusinessRuleException(string.Join(" ", missing));
         if (input.EndTime is { } end && end <= input.StartTime) throw new BusinessRuleException("End time must be after start time.");
         await using var db = await dbFactory.CreateAsync();
         if (await db.AttendanceSessions.AnyAsync(s => s.SessionDate == input.SessionDate && s.CoachId == input.CoachId && s.StartTime == input.StartTime))

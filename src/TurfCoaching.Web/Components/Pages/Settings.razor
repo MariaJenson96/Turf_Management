@@ -24,15 +24,15 @@
         <section class="panel">
             <div class="panel-head"><h2>Add user</h2></div>
             <div class="d-flex flex-wrap gap-2 align-items-end">
-                <div><label class="form-label small mb-0">User name</label><input class="form-control form-control-sm" @bind="newUserName" autocomplete="off" /></div>
-                <div><label class="form-label small mb-0">Full name</label><input class="form-control form-control-sm" @bind="newFullName" /></div>
+                <div><label class="form-label small mb-0">User name *</label><input class="form-control form-control-sm" @bind="newUserName" autocomplete="off" /></div>
+                <div><label class="form-label small mb-0">Full name *</label><input class="form-control form-control-sm" @bind="newFullName" /></div>
                 <div>
-                    <label class="form-label small mb-0">Role</label>
+                    <label class="form-label small mb-0">Role *</label>
                     <select class="form-select form-select-sm" @bind="newRole">
                         @foreach (var r in Roles.All) { <option value="@r">@r</option> }
                     </select>
                 </div>
-                <div><label class="form-label small mb-0">Temporary password</label><input type="password" class="form-control form-control-sm" @bind="newPassword" autocomplete="new-password" /></div>
+                <div><label class="form-label small mb-0">Temporary password *</label><input type="password" class="form-control form-control-sm" @bind="newPassword" autocomplete="new-password" /></div>
                 <button class="btn btn-success btn-sm" @onclick="CreateUser">Create</button>
             </div>
             <div class="form-text">@TurfCoaching.Web.Infrastructure.Auth.PasswordPolicy.Description The user must change it at first login. Passwords are stored only as salted hashes.</div>
@@ -101,7 +101,7 @@
                                 <td><input class="form-control form-control-sm" @bind="p.Name" placeholder="@(isNew ? "New plan name" : "")" /></td>
                                 <td>
                                     <select class="form-select form-select-sm" @bind="p.ActivityId">
-                                        <option value="">Any</option>
+                                        <option value="">— Select —</option>
                                         @foreach (var a in activities) { <option value="@a.Id">@a.Name</option> }
                                     </select>
                                 </td>
@@ -171,7 +171,7 @@
         }
         <section class="panel">
             <div class="d-flex gap-2 align-items-end">
-                <div><label class="form-label small mb-0">New category</label><input class="form-control form-control-sm" @bind="newCategory.Name" /></div>
+                <div><label class="form-label small mb-0">New category *</label><input class="form-control form-control-sm" @bind="newCategory.Name" /></div>
                 <div class="form-check mb-1"><input class="form-check-input" type="checkbox" id="nrs" @bind="newCategory.RequiresStudent" /><label class="form-check-label small" for="nrs">Student selector</label></div>
                 <button class="btn btn-success btn-sm" @onclick="() => SaveCategory(newCategory)">Add category</button>
             </div>
@@ -209,10 +209,10 @@
                 </tbody>
             </table>
             <div class="d-flex flex-wrap gap-2 align-items-end">
-                <div><label class="form-label small mb-0">Effective from</label><input type="date" class="form-control form-control-sm" @bind="ruleFrom" /></div>
-                <div style="width:7rem"><label class="form-label small mb-0">Coach %</label><input type="number" step="0.01" class="form-control form-control-sm" @bind="ruleCoach" /></div>
-                <div style="width:7rem"><label class="form-label small mb-0">Admin %</label><input type="number" step="0.01" class="form-control form-control-sm" @bind="ruleAdmin" /></div>
-                <div class="flex-grow-1"><label class="form-label small mb-0">Notes / approval</label><input class="form-control form-control-sm" @bind="ruleNotes" /></div>
+                <div><label class="form-label small mb-0">Effective from *</label><input type="date" class="form-control form-control-sm" @bind="ruleFrom" /></div>
+                <div style="width:7rem"><label class="form-label small mb-0">Coach % *</label><input type="number" step="0.01" class="form-control form-control-sm" @bind="ruleCoach" /></div>
+                <div style="width:7rem"><label class="form-label small mb-0">Admin % *</label><input type="number" step="0.01" class="form-control form-control-sm" @bind="ruleAdmin" /></div>
+                <div class="flex-grow-1"><label class="form-label small mb-0">Notes / approval *</label><input class="form-control form-control-sm" @bind="ruleNotes" /></div>
                 <button class="btn btn-success btn-sm" @onclick="AddRule">Add rule</button>
             </div>
         </section>

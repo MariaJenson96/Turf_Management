@@ -120,6 +120,13 @@ TURF_TEST_SQL="Server=localhost,1433;User Id=sa;Password=<pwd>;TrustServerCertif
 
 ## Key design rules
 
+* **Required fields**: every data-entry form must be filled completely before it saves (marked `*`): the Dashboard
+  row (date, category, GP Pay or Cash amount, the student for Coach, and every active detail field such as
+  Start/Stop/Persons), Student and Coach forms, Student Fees payment (reference and remarks) and manual invoice,
+  new attendance session, settlement payout reference, and the Settings forms. The rules are enforced in the
+  server-side services, not only in the browser. Optional by design: a fee plan's "Valid to" (blank = no end date)
+  and the per-student remarks on the attendance sheet.
+
 * **Amount fields**: accept numbers only (letters and symbols are blocked as you type or paste), at most two
   decimals, and are shown in Indian format (`1,50,000.00`); the server re-validates every amount.
 

@@ -57,6 +57,7 @@ public class LookupService(IAppDbContextFactory dbFactory, ICurrentUser currentU
     public async Task SaveActivityAsync(Activity model)
     {
         await currentUser.EnsureAsync(Policies.SettingsManage);
+        if (string.IsNullOrWhiteSpace(model.Name)) throw new BusinessRuleException("Activity name is required.");
         await using var db = await dbFactory.CreateAsync();
         if (model.Id == 0) db.Activities.Add(model); else db.Activities.Update(model);
         await db.SaveChangesAsync();
@@ -65,6 +66,7 @@ public class LookupService(IAppDbContextFactory dbFactory, ICurrentUser currentU
     public async Task SaveCategoryAsync(ActivityCategory model)
     {
         await currentUser.EnsureAsync(Policies.SettingsManage);
+        if (string.IsNullOrWhiteSpace(model.Name)) throw new BusinessRuleException("Category name is required.");
         await using var db = await dbFactory.CreateAsync();
         var entity = model.Id == 0 ? db.ActivityCategories.Add(new ActivityCategory()).Entity
             : await db.ActivityCategories.FindAsync(model.Id) ?? throw new BusinessRuleException("Category not found.");
@@ -97,6 +99,8 @@ public class LookupService(IAppDbContextFactory dbFactory, ICurrentUser currentU
     public async Task SaveFeePlanAsync(FeePlan model)
     {
         await currentUser.EnsureAsync(Policies.SettingsManage);
+        if (string.IsNullOrWhiteSpace(model.Name)) throw new BusinessRuleException("Plan name is required.");
+        if (model.ActivityId is null) throw new BusinessRuleException("Select an activity for the fee plan.");
         if (model.Amount <= 0) throw new BusinessRuleException("Fee amount must be greater than zero.");
         if (model.ValidTo is { } to && to < model.ValidFrom) throw new BusinessRuleException("Valid-to must be after valid-from.");
         await using var db = await dbFactory.CreateAsync();
@@ -129,6 +133,7 @@ public class LookupService(IAppDbContextFactory dbFactory, ICurrentUser currentU
         await currentUser.EnsureAsync(Policies.SettingsManage);
         if (coachPct < 0 || adminPct < 0 || coachPct + adminPct > 100)
             throw new BusinessRuleException("Coach and admin percentages must total 100 or less.");
+        if (string.IsNullOrWhiteSpace(notes)) throw new BusinessRuleException("Notes / approval is required.");
         await using var db = await dbFactory.CreateAsync();
         var latest = await db.RevenueAllocationRules.OrderByDescending(r => r.EffectiveFrom).FirstOrDefaultAsync();
         if (latest is not null && effectiveFrom <= latest.EffectiveFrom)
