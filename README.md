@@ -36,8 +36,14 @@ dotnet ef database update
 dotnet run
 ```
 
-In Development, migrations are applied automatically on startup (`Database:ApplyMigrationsOnStartup`), and if
-`Jwt:Key` is not set a temporary key is generated (everyone is signed out when the app restarts).
+**The database is created and updated automatically at every start-up** (all environments): if the database or its
+tables do not exist they are created, and only the migrations a database is missing are applied, so existing data is
+kept. The log shows "Applying N database migration(s)…" or "Database schema is up to date." If SQL Server is still
+starting (e.g. after a reboot) the app retries for about a minute. The SQL login needs permission to create the
+database and tables (`dbcreator` / `db_owner`). To manage the schema yourself instead, set
+`Database:ApplyMigrationsOnStartup` to `false` and run `dotnet ef database update`.
+
+In Development, if `Jwt:Key` is not set a temporary key is generated (everyone is signed out when the app restarts).
 
 ### First login
 
@@ -51,9 +57,10 @@ You must change this password at the first login; no page opens until you do. Th
 **Settings → Users**. Public self-registration is disabled.
 
 Production: set `ConnectionStrings__DefaultConnection`, `Jwt__Key` and provider secrets as environment variables
-(the app refuses to start without `Jwt__Key`). Apply migrations as a deployment step (`dotnet ef database update`,
-or generate a script with `dotnet ef migrations script --idempotent`), log in as `admin` straight away and change the
-password. Never commit credentials.
+(the app refuses to start without `Jwt__Key`). The first start creates the database; log in as `admin` straight away
+and change the password. If your DBA prefers to apply schema changes, generate a script with
+`dotnet ef migrations script --idempotent` and set `Database:ApplyMigrationsOnStartup` to `false`. Never commit
+credentials.
 
 ## Authentication & authorization (JWT)
 

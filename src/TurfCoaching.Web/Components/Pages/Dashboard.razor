@@ -35,8 +35,9 @@
 </section>
 
 @code {
-    private string period = "This month";
-    private FinanceFilter filter = new() { From = MonthStart, To = MonthEnd };
+    // The dashboard opens on the current date; the buttons switch to other periods.
+    private string period = "Today";
+    private FinanceFilter filter = new() { From = Today, To = Today };
     private FinancialSummary? summary;
     private int activeStudents;
     private decimal outstanding;
