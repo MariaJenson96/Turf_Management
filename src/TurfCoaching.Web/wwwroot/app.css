@@ -215,3 +215,16 @@ a, .btn-link { color: var(--brand-2); }
 .time12 .form-select { width: auto; padding-left: .4rem; padding-right: 1.5rem; background-position: right .35rem center; }
 .time12 .t12-sep { color: var(--muted); }
 .details-inline { min-width: 44rem; }
+
+/* Bank reconciliation */
+.recon-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 900px) { .recon-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.kpi-mismatch { border-color: #f3b4ad; background: #fff5f4; }
+.kpi-mismatch .kpi-value { color: var(--neg); }
+.recon-grid thead th.grp { border-bottom: 1px solid var(--line); }
+.recon-row { cursor: pointer; }
+.recon-row:hover > td { background: var(--accent-2); }
+.row-mismatch > td:first-child { box-shadow: inset 3px 0 0 var(--neg); }
+.amount-mismatch { color: var(--neg) !important; background: #fdecea !important; font-weight: 700; }
+.recon-detail { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+@media (max-width: 1000px) { .recon-detail { grid-template-columns: 1fr; } }

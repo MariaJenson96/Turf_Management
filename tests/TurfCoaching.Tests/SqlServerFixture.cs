@@ -70,6 +70,7 @@ public sealed class SqlServerFixture : IAsyncLifetime
         services.AddScoped<AttendanceService>();
         services.AddScoped<NotificationService>();
         services.AddScoped<ReportService>();
+        services.AddScoped<BankReconciliationService>();
         services.AddScoped<UserAdminService>();
         services.Configure<JwtOptions>(o => o.Key = TestJwtKey);
         services.AddSingleton<IPasswordHasher<AppUser>, PasswordHasher<AppUser>>();

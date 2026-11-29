@@ -1,0 +1,366 @@
+@page "/bank-reconciliation"
+@attribute [Authorize(Policy = Policies.FinanceView)]
+@inherits AppComponentBase
+@inject BankReconciliationService Recon
+
+<PageTitle>Bank Reconciliation · Turf &amp; Coaching</PageTitle>
+
+@* Compares app income (GP Pay + Cash) with deposits on uploaded bank e-statements, by day, month or year. *@
+<div class="page-head">
+    <h1>Bank Reconciliation</h1>
+</div>
+
+<AlertBar Error="@ErrorMessage" Success="@SuccessMessage" OnDismiss="ClearMessages" />
+@if (warnings.Count > 0)
+{
+    <div class="alert alert-warning py-2">
+        @foreach (var w in warnings) { <div>@w</div> }
+    </div>
+}
+
+@if (canEdit)
+{
+    <section class="panel">
+        <div class="panel-head flex-wrap gap-2">
+            <h2>Upload bank statement</h2>
+            <span class="small text-muted">PDF e-statement · max 10 MB · only the transactions are saved, not the file</span>
+        </div>
+        <div class="d-flex flex-wrap gap-2 align-items-center">
+            <InputFile @key="fileInputKey" OnChange="OnFileChosen" accept=".pdf,application/pdf" class="form-control form-control-sm w-auto" disabled="@Busy" />
+            @if (Busy) { <span class="small text-muted">Reading statement…</span> }
+        </div>
+    </section>
+}
+
+<div class="filter-bar">
+    <div>
+        <label class="form-label small">Compare by</label>
+        <select class="form-select form-select-sm" @bind="group" @bind:after="Load">
+            <option value="@ReconciliationGroup.Day">Day</option>
+            <option value="@ReconciliationGroup.Month">Month</option>
+            <option value="@ReconciliationGroup.Year">Year</option>
+        </select>
+    </div>
+    <div><label class="form-label small">From</label><input type="date" class="form-control form-control-sm" @bind="from" @bind:after="Load" /></div>
+    <div><label class="form-label small">To</label><input type="date" class="form-control form-control-sm" @bind="to" @bind:after="Load" /></div>
+    <div class="align-self-end d-flex flex-wrap gap-1">
+        <button class="btn btn-outline-dark btn-sm" @onclick="() => Preset(Today, Today, ReconciliationGroup.Day)">Today</button>
+        <button class="btn btn-outline-dark btn-sm" @onclick="() => Preset(MonthStart, MonthEnd, ReconciliationGroup.Day)">This month</button>
+        <button class="btn btn-outline-dark btn-sm" @onclick="() => Preset(new DateOnly(Today.Year, 1, 1), new DateOnly(Today.Year, 12, 31), ReconciliationGroup.Month)">This year</button>
+        @if (statements.Any())
+        {
+            <button class="btn btn-outline-dark btn-sm" @onclick="() => Preset(statements[0].PeriodFrom, statements[0].PeriodTo, ReconciliationGroup.Day)">Latest statement</button>
+        }
+    </div>
+</div>
+
+<div class="summary-cards recon-cards">
+    <div class="kpi-card"><div class="kpi-title">App income</div><div class="kpi-value">@Inr(rows.Sum(r => r.AppTotal))</div><div class="kpi-sub"><span>GP Pay @Inr(rows.Sum(r => r.AppGpPay))</span><span>Cash @Inr(rows.Sum(r => r.AppCash))</span></div></div>
+    <div class="kpi-card"><div class="kpi-title">Bank deposits</div><div class="kpi-value">@Inr(rows.Sum(r => r.BankTotal))</div><div class="kpi-sub"><span>Excluded @Inr(rows.Sum(r => r.BankExcluded))</span></div></div>
+    <div class="kpi-card @(rows.Sum(r => r.Difference) == 0 ? "" : "kpi-mismatch")"><div class="kpi-title">Difference</div><div class="kpi-value">@Inr(rows.Sum(r => r.Difference))</div><div class="kpi-sub"><span>Bank − App</span></div></div>
+    <div class="kpi-card"><div class="kpi-title">Periods</div><div class="kpi-value">@rows.Count(r => r.Status == TallyStatus.Tally) / @rows.Count</div><div class="kpi-sub"><span>tallied</span><span class="text-danger">@rows.Count(r => r.Status == TallyStatus.NotTally) not tallied</span></div></div>
+</div>
+
+<section class="panel p-0">
+    <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0 data-table recon-grid">
+            <thead>
+                <tr>
+                    <th rowspan="2">@(group switch { ReconciliationGroup.Month => "Month", ReconciliationGroup.Year => "Year", _ => "Date" })</th>
+                    <th colspan="3" class="text-center grp">App income</th>
+                    <th colspan="4" class="text-center grp">Bank deposits</th>
+                    <th rowspan="2" class="text-end">Difference</th>
+                    <th rowspan="2">Status</th>
+                </tr>
+                <tr>
+                    <th class="text-end">GP Pay</th><th class="text-end">Cash</th><th class="text-end">Total</th>
+                    <th class="text-end">UPI</th><th class="text-end">Cash deposit</th><th class="text-end">Other</th><th class="text-end">Total</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var r in rows)
+                {
+                    var bad = r.Status == TallyStatus.NotTally;
+                    <tr class="recon-row @(bad ? "row-mismatch" : "") @(selected == r.From && group == ReconciliationGroup.Day ? "table-active" : "")" @onclick="() => Open(r)" title="@OpenHint">
+                        <td class="fw-semibold">@r.Label</td>
+                        <td class="text-end">@Inr(r.AppGpPay)</td>
+                        <td class="text-end">@Inr(r.AppCash)</td>
+                        <td class="text-end fw-semibold">@Inr(r.AppTotal)</td>
+                        <td class="text-end">@Inr(r.BankUpi)</td>
+                        <td class="text-end">@Inr(r.BankCash)</td>
+                        <td class="text-end">@Inr(r.BankOther)</td>
+                        <td class="text-end fw-semibold @(bad ? "amount-mismatch" : "")">@Inr(r.BankTotal)</td>
+                        <td class="text-end fw-semibold @(bad ? "amount-mismatch" : "")">@Inr(r.Difference)</td>
+                        <td>@StatusBadge(r)</td>
+                    </tr>
+                }
+                @if (rows.Count == 0)
+                {
+                    <tr><td colspan="10" class="text-center text-muted py-4">No income or bank deposits in this period.</td></tr>
+                }
+            </tbody>
+            <tfoot class="grand-total">
+                <tr>
+                    <th>Total</th>
+                    <th class="text-end">@Inr(rows.Sum(r => r.AppGpPay))</th>
+                    <th class="text-end">@Inr(rows.Sum(r => r.AppCash))</th>
+                    <th class="text-end">@Inr(rows.Sum(r => r.AppTotal))</th>
+                    <th class="text-end">@Inr(rows.Sum(r => r.BankUpi))</th>
+                    <th class="text-end">@Inr(rows.Sum(r => r.BankCash))</th>
+                    <th class="text-end">@Inr(rows.Sum(r => r.BankOther))</th>
+                    <th class="text-end @(rows.Sum(r => r.Difference) != 0 ? "amount-mismatch" : "")">@Inr(rows.Sum(r => r.BankTotal))</th>
+                    <th class="text-end @(rows.Sum(r => r.Difference) != 0 ? "amount-mismatch" : "")">@Inr(rows.Sum(r => r.Difference))</th>
+                    <th></th>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+</section>
+
+@if (detail is not null)
+{
+    <section class="panel">
+        <div class="panel-head flex-wrap gap-2">
+            <h2>@detail.Totals.Label · @StatusBadge(detail.Totals)</h2>
+            <button class="btn btn-outline-secondary btn-sm" @onclick="() => { detail = null; selected = null; }">Close</button>
+        </div>
+        @if (!detail.Covered)
+        {
+            <div class="alert alert-warning py-2">No uploaded bank statement covers this date. Upload the statement for @D(detail.Date) to compare.</div>
+        }
+        <div class="recon-detail">
+            <div>
+                <h3 class="h6">App income · @Inr(detail.Totals.AppTotal)</h3>
+                <table class="table table-sm mb-0">
+                    <thead><tr><th>Entry</th><th class="text-end">GP Pay</th><th class="text-end">Cash</th></tr></thead>
+                    <tbody>
+                        @foreach (var e in detail.AppEntries)
+                        {
+                            <tr>
+                                <td><span class="cat-chip">@e.Category</span> <span class="small">@e.Description</span></td>
+                                <td class="text-end @(e.GpPay > 0 && !e.GpMatched && detail.Covered ? "amount-mismatch" : "")">
+                                    @(e.GpPay == 0 ? "–" : Inr(e.GpPay))
+                                    @if (e.GpMatched) { <span class="text-success" title="Matched to a UPI credit of the same amount"> ✓</span> }
+                                </td>
+                                <td class="text-end">@(e.Cash == 0 ? "–" : Inr(e.Cash))</td>
+                            </tr>
+                        }
+                        @if (!detail.AppEntries.Any()) { <tr><td colspan="3" class="text-muted">No income recorded.</td></tr> }
+                    </tbody>
+                    <tfoot><tr><th>Total</th><th class="text-end">@Inr(detail.Totals.AppGpPay)</th><th class="text-end">@Inr(detail.Totals.AppCash)</th></tr></tfoot>
+                </table>
+            </div>
+            <div>
+                <h3 class="h6">Bank credits · @Inr(detail.Totals.BankTotal) <small class="text-muted fw-normal">(withdrawals @Inr(detail.BankWithdrawals))</small></h3>
+                <table class="table table-sm mb-0">
+                    <thead><tr><th>Particulars</th><th>Type</th><th class="text-end">Amount</th><th></th></tr></thead>
+                    <tbody>
+                        @foreach (var c in detail.BankCredits)
+                        {
+                            <tr class="@(c.IsExcluded ? "text-muted text-decoration-line-through" : "")">
+                                <td class="small">@c.Particulars @if (c.IsExcluded) { <div class="text-decoration-none fst-italic">Excluded: @c.ExcludedReason</div> }</td>
+                                <td class="small">@ChannelText(c.Channel)</td>
+                                <td class="text-end">
+                                    @Inr(c.Deposit)
+                                    @if (c.Matched) { <span class="text-success" title="Matched to a GP Pay entry of the same amount"> ✓</span> }
+                                </td>
+                                <td class="text-end text-nowrap">
+                                    @if (canEdit)
+                                    {
+                                        if (c.IsExcluded)
+                                        {
+                                            <button class="btn btn-link btn-sm" @onclick="() => SetExcluded(c.Id, false)">Include</button>
+                                        }
+                                        else if (excludeId == c.Id)
+                                        {
+                                            <input class="form-control form-control-sm d-inline-block w-auto" placeholder="Reason *" @bind="excludeReason" />
+                                            <button class="btn btn-warning btn-sm" @onclick="() => SetExcluded(c.Id, true)">Exclude</button>
+                                            <button class="btn btn-outline-secondary btn-sm" @onclick="() => excludeId = null">Cancel</button>
+                                        }
+                                        else
+                                        {
+                                            <button class="btn btn-link btn-sm" title="Not business income (e.g. owner's own transfer)" @onclick="() => { excludeId = c.Id; excludeReason = null; }">Exclude…</button>
+                                        }
+                                    }
+                                </td>
+                            </tr>
+                        }
+                        @if (!detail.BankCredits.Any()) { <tr><td colspan="4" class="text-muted">No bank credits on this date.</td></tr> }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        <p class="small text-muted mt-2 mb-0">
+            ✓ = a GP Pay entry matched to a UPI credit of the same amount. Red GP Pay amounts have no matching UPI credit.
+            Exclude bank credits that are not income (for example the owner's own transfers) so they do not count in the comparison.
+        </p>
+    </section>
+}
+
+@if (statements.Any())
+{
+    <section class="panel p-0">
+        <div class="panel-head px-3 pt-3"><h2>Uploaded statements</h2></div>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0 data-table">
+                <thead><tr><th>File</th><th>Account</th><th>Period</th><th class="text-end">Rows</th><th class="text-end">Opening</th><th class="text-end">Closing</th><th>Uploaded</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var s in statements)
+                    {
+                        <tr>
+                            <td class="small">@s.FileName</td>
+                            <td>@s.AccountMasked</td>
+                            <td>@D(s.PeriodFrom) – @D(s.PeriodTo)</td>
+                            <td class="text-end">@s.Rows @if (s.DuplicatesSkipped > 0) { <small class="text-muted">(+@s.DuplicatesSkipped already imported)</small> }</td>
+                            <td class="text-end">@Inr(s.OpeningBalance)</td>
+                            <td class="text-end">@Inr(s.ClosingBalance)</td>
+                            <td class="small">@Local(s.UploadedAtUtc) · @s.UploadedBy</td>
+                            <td class="text-end text-nowrap">
+                                @if (canEdit)
+                                {
+                                    if (confirmDelete == s.Id)
+                                    {
+                                        <button class="btn btn-danger btn-sm" @onclick="() => DeleteStatement(s.Id)">Confirm delete</button>
+                                        <button class="btn btn-outline-secondary btn-sm" @onclick="() => confirmDelete = null">No</button>
+                                    }
+                                    else
+                                    {
+                                        <button class="btn btn-outline-primary btn-sm" @onclick="() => Preset(s.PeriodFrom, s.PeriodTo, ReconciliationGroup.Day)">Compare</button>
+                                        <button class="btn btn-outline-danger btn-sm" @onclick="() => confirmDelete = s.Id">✕</button>
+                                    }
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </section>
+}
+
+@code {
+    private ReconciliationGroup group = ReconciliationGroup.Day;
+    private DateOnly from = DateOnly.FromDateTime(DateTime.Today);
+    private DateOnly to = DateOnly.FromDateTime(DateTime.Today);
+    private List<BankReconciliationRow> rows = [];
+    private List<BankStatementRow> statements = [];
+    private ReconciliationDayDetail? detail;
+    private DateOnly? selected;
+    private bool canEdit;
+    private int? confirmDelete, excludeId;
+    private string? excludeReason;
+    private List<string> warnings = [];
+    // Re-created after every upload so choosing the same file again still triggers a change.
+    private int fileInputKey;
+
+    private string OpenHint => group switch
+    {
+        ReconciliationGroup.Year => "Open the months of this year",
+        ReconciliationGroup.Month => "Open the days of this month",
+        _ => "Show the entries and bank credits of this day"
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        canEdit = await CurrentUser.IsAuthorizedAsync(Policies.FinanceEdit);
+        await RunAsync(async () => statements = await Recon.GetStatementsAsync());
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        await RunAsync(async () => rows = await Recon.CompareAsync(from, to, group));
+        if (detail is not null && group == ReconciliationGroup.Day && detail.Date >= from && detail.Date <= to)
+            detail = await Recon.GetDayAsync(detail.Date);
+        else { detail = null; selected = null; }
+    }
+
+    private async Task Preset(DateOnly f, DateOnly t, ReconciliationGroup g)
+    {
+        from = f; to = t; group = g;
+        detail = null; selected = null;
+        await Load();
+    }
+
+    private async Task Open(BankReconciliationRow r)
+    {
+        switch (group)
+        {
+            case ReconciliationGroup.Year: await Preset(r.From, r.To, ReconciliationGroup.Month); break;
+            case ReconciliationGroup.Month: await Preset(r.From, r.To, ReconciliationGroup.Day); break;
+            default:
+                selected = r.From;
+                await RunAsync(async () => detail = await Recon.GetDayAsync(r.From));
+                break;
+        }
+    }
+
+    private async Task OnFileChosen(InputFileChangeEventArgs e)
+    {
+        warnings = [];
+        BankImportResult? result = null;
+        var ok = await RunAsync(async () =>
+        {
+            if (e.File.Size > Infrastructure.Banking.BankStatementParser.MaxFileBytes) throw new BusinessRuleException("The file is larger than 10 MB.");
+            await using var stream = e.File.OpenReadStream(Infrastructure.Banking.BankStatementParser.MaxFileBytes);
+            using var ms = new MemoryStream();
+            await stream.CopyToAsync(ms);
+            result = await Recon.ImportAsync(e.File.Name, ms.ToArray());
+        });
+        fileInputKey++;
+        if (!ok || result is null) return;
+        statements = await Recon.GetStatementsAsync();
+        await Preset(result.PeriodFrom, result.PeriodTo, ReconciliationGroup.Day);
+        if (rows.Count == 1) await Open(rows[0]);
+        // Set the messages last: loading the grid / day clears earlier messages.
+        warnings = result.Warnings.ToList();
+        SuccessMessage = $"Statement {D(result.PeriodFrom)} – {D(result.PeriodTo)} imported: {result.Imported} transaction(s), deposits {Inr(result.Deposits)}"
+                         + (result.DuplicatesSkipped > 0 ? $", {result.DuplicatesSkipped} already imported earlier were skipped." : ".");
+    }
+
+    private async Task SetExcluded(int id, bool excluded)
+    {
+        if (await RunAsync(() => Recon.SetExcludedAsync(id, excluded, excludeReason)))
+        {
+            excludeId = null;
+            await Load();
+            SuccessMessage = excluded ? "Bank credit excluded from the comparison." : "Bank credit included again.";
+        }
+    }
+
+    private async Task DeleteStatement(int id)
+    {
+        confirmDelete = null;
+        if (await RunAsync(() => Recon.DeleteStatementAsync(id)))
+        {
+            statements = await Recon.GetStatementsAsync();
+            await Load();
+            SuccessMessage = "Statement deleted.";
+        }
+    }
+
+    private static string ChannelText(BankChannel c) => c switch
+    {
+        BankChannel.Upi => "UPI", BankChannel.Cash => "Cash deposit", BankChannel.Imps => "IMPS",
+        BankChannel.NeftRtgs => "NEFT/RTGS", BankChannel.Charges => "Charges", _ => "Other"
+    };
+
+    private static RenderFragment StatusBadge(BankReconciliationRow r) => __builder =>
+    {
+        switch (r.Status)
+        {
+            case TallyStatus.Tally:
+                <span class="badge rounded-pill status-ok">✓ Tally</span>
+                break;
+            case TallyStatus.NotTally:
+                <span class="badge rounded-pill status-bad">✗ Not tally</span>
+                break;
+            case TallyStatus.PartialBankData:
+                <span class="badge rounded-pill status-warn" title="@r.UncoveredIncomeDays day(s) with income have no uploaded statement">Partial · @r.UncoveredIncomeDays day(s) missing</span>
+                break;
+            default:
+                <span class="badge rounded-pill status-muted">No statement</span>
+                break;
+        }
+    };
+}

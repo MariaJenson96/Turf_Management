@@ -45,3 +45,11 @@ public enum NotificationStatus { Pending = 1, Sent = 2, Failed = 3, Suppressed =
 
 /// <summary>TimeRange values are stored as "HH:mm-HH:mm" (24-hour), e.g. "18:00-20:00".</summary>
 public enum DetailFieldType { Text = 1, Number = 2, Date = 3, Time = 4, TimeRange = 5 }
+
+/// <summary>How a bank statement line was made (from its particulars).</summary>
+public enum BankChannel { Other = 0, Upi = 1, Cash = 2, Imps = 3, NeftRtgs = 4, Charges = 5 }
+
+public enum ReconciliationGroup { Day = 1, Month = 2, Year = 3 }
+
+/// <summary>Tally = app income equals included bank deposits; NoBankData = no uploaded statement covers the period.</summary>
+public enum TallyStatus { Tally = 1, NotTally = 2, NoBankData = 3, PartialBankData = 4 }

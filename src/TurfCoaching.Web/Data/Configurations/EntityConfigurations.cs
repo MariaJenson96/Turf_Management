@@ -250,6 +250,26 @@ public class NotificationLogConfig : IEntityTypeConfiguration<NotificationLog>
     }
 }
 
+public class BankStatementConfig : IEntityTypeConfiguration<BankStatement>
+{
+    public void Configure(EntityTypeBuilder<BankStatement> b)
+    {
+        b.HasIndex(x => x.FileSha256).IsUnique();
+        b.HasIndex(x => new { x.PeriodFrom, x.PeriodTo });
+        // Deleting a statement removes the rows it imported.
+        b.HasMany(x => x.Transactions).WithOne(x => x.Statement).HasForeignKey(x => x.BankStatementId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+public class BankTransactionConfig : IEntityTypeConfiguration<BankTransaction>
+{
+    public void Configure(EntityTypeBuilder<BankTransaction> b)
+    {
+        b.HasIndex(x => x.RowHash).IsUnique();
+        b.HasIndex(x => x.TxnDate);
+    }
+}
+
 public class AuditLogConfig : IEntityTypeConfiguration<AuditLog>
 {
     public void Configure(EntityTypeBuilder<AuditLog> b)

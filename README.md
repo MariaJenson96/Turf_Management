@@ -8,7 +8,7 @@ There is no internal Web API: Razor components call server-side C# services, and
 
 ## Top-level navigation (single level, no submenus)
 
-Dashboard · Students · Student Fees · Coaches · Attendance · Revenue Allocation · Reports ·
+Dashboard · Bank Reconciliation · Students · Student Fees · Coaches · Attendance · Revenue Allocation · Reports ·
 Notifications · Settings. Users see only the items their role allows.
 
 ## Getting started
@@ -117,6 +117,25 @@ TURF_TEST_SQL="Server=localhost,1433;User Id=sa;Password=<pwd>;TrustServerCertif
 | `Data` | ApplicationDbContext (audit, concurrency, decimal(18,2)), Fluent configurations, migrations, seed |
 | `Domain` | Entities, enums, business rules (`Money`, `AllocationCalculator`, `FeeRules`, `ContactRules`) |
 | `Infrastructure` | Roles/policies, current user, DbContext factory, email (SMTP) and WhatsApp Business Platform (Cloud API) adapters |
+
+## Bank Reconciliation
+
+Top-level view that compares the income recorded in the app with the deposits on the bank statement.
+
+* **Flow assumed**: GP Pay income is credited to the business bank account directly (UPI) and the day's cash is
+  deposited into the same account, so for a reconciled day *bank deposits = app income (GP Pay + Cash)*.
+* **Upload**: the owner exports the bank e-statement as PDF and uploads it (max 10 MB). The parser reads
+  Date | Particulars | Withdrawals | Deposits | Balance statements (e.g. Tamilnad Mercantile Bank), decides
+  deposit vs withdrawal from the running balance, and classifies rows as UPI / cash deposit / IMPS / NEFT / charges.
+  Only the parsed rows are stored, **not the PDF**; account numbers (also inside file names) are masked to the last
+  four digits. The same file cannot be uploaded twice and rows from overlapping statements are not double counted.
+* **Compare**: choose a range and group by Day, Month or Year (presets: Today, This month, This year, Latest
+  statement). Each row shows app GP Pay / Cash / Total against bank UPI / Cash deposit / Other / Total, the
+  difference and a status: ✓ Tally, ✗ Not tally (amounts in **red**), Partial (some income days have no statement)
+  or No statement. Year → month → day drill-down by clicking a row.
+* **Day detail**: app income entries next to bank credits; GP Pay entries are matched to UPI credits of the same
+  amount (✓). Credits that are not income (e.g. the owner's own transfers) can be excluded with a reason.
+* Access: view = Owner, Admin, Finance, Front desk; upload / exclude / delete = Owner, Admin, Finance.
 
 ## Key design rules
 

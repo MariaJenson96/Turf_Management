@@ -66,6 +66,7 @@ builder.Services.AddScoped<AllocationService>();
 builder.Services.AddScoped<AttendanceService>();
 builder.Services.AddScoped<NotificationService>();
 builder.Services.AddScoped<ReportService>();
+builder.Services.AddScoped<BankReconciliationService>();
 builder.Services.AddScoped<UserAdminService>();
 
 // Notifications: provider adapters + background worker
