@@ -184,3 +184,12 @@ a, .btn-link { color: var(--brand-2); }
 .text-bg-warning { background: #ffe8b3 !important; color: #6b4600 !important; }
 .text-bg-secondary { background: #6c757d !important; color: #fff !important; }
 .text-bg-success { background: #157347 !important; color: #fff !important; }
+
+/* Inline (single-row) detail fields in the Dashboard entry row */
+.inline-field { display: flex; align-items: center; gap: .25rem; }
+.inline-label { font-size: .75rem; color: var(--muted); white-space: nowrap; }
+.inline-time { width: 7.25rem; }
+.inline-number { width: 4.5rem; text-align: right; }
+.details-inline { min-width: 37rem; }
+.details-inline > div { flex-wrap: nowrap !important; }
+.details-inline select { max-width: 9.5rem; }

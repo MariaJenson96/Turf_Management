@@ -74,6 +74,10 @@
                         {
                             <span class="text-muted ms-1 small">@r.Description</span>
                         }
+                        @if (Compact && InlineSummary(r) is { Length: > 0 } summary)
+                        {
+                            <span class="ms-1 small text-muted">@summary</span>
+                        }
                         @if (r.IsFeeReceipt) { <span class="badge text-bg-light border ms-1" title="Linked to a student fee receipt">Fee receipt</span> }
                         @if (r.IsSettlementPayout) { <span class="badge text-bg-light border ms-1">Payout</span> }
                         @if (r.Kind == FinancialEntryKind.Reversal) { <span class="badge text-bg-warning ms-1">Reversal</span> }
@@ -161,10 +165,13 @@
     [Parameter] public EventCallback OnChanged { get; set; }
     /// <summary>Keeps one blank entry row open at the top of the grid, ready to fill in (Dashboard).</summary>
     [Parameter] public bool AlwaysShowNewRow { get; set; }
-    /// <summary>Simplified editor: hides Description, GP Pay reference and Remarks (Dashboard).</summary>
+    /// <summary>
+    /// Single-row editor (Dashboard): only <see cref="InlineDetailFields"/> are shown, inline in the Details column
+    /// next to the category; Description, references, Remarks and the second editor row are omitted.
+    /// </summary>
     [Parameter] public bool Compact { get; set; }
-    /// <summary>Detail field keys not shown in the editor (required fields are always shown).</summary>
-    [Parameter] public IReadOnlyCollection<string> HiddenDetailFields { get; set; } = [];
+    /// <summary>Detail field keys shown inline in compact mode, in this order (required fields are always shown).</summary>
+    [Parameter] public IReadOnlyList<string> InlineDetailFields { get; set; } = [];
 
     private List<FinancialEntryRow> rows = [];
     private List<ActivityCategory> categories = [];
@@ -203,8 +210,21 @@
         editing = AfterEdit();
     }
 
-    private IEnumerable<CategoryDetailField> EditorFields(ActivityCategory cat)
-        => cat.DetailFields.Where(f => f.IsRequired || !HiddenDetailFields.Contains(f.FieldKey));
+    private IEnumerable<CategoryDetailField> InlineFields(ActivityCategory cat)
+        => cat.DetailFields.Where(f => f.IsRequired || InlineDetailFields.Contains(f.FieldKey))
+            .OrderBy(f => InlineDetailFields.Contains(f.FieldKey) ? InlineDetailFields.ToList().IndexOf(f.FieldKey) : 99);
+
+    private string InlineSummary(FinancialEntryRow r)
+    {
+        var fields = categories.SelectMany(c => c.DetailFields).ToDictionary(f => f.Id);
+        return string.Join(" · ", r.Details
+            .Where(d => d.FieldId is { } id && fields.TryGetValue(id, out var f) && InlineDetailFields.Contains(f.FieldKey))
+            .OrderBy(d => InlineDetailFields.ToList().IndexOf(fields[d.FieldId!.Value].FieldKey))
+            .Select(d => IsPersons(d) ? $"{d.Value} persons" : DisplayDetail(d)));
+    }
+
+    private bool IsPersons(DetailValue d)
+        => categories.SelectMany(c => c.DetailFields).FirstOrDefault(f => f.Id == d.FieldId)?.FieldKey == "persons";
 
     private string? DisplayDetail(DetailValue d)
     {
@@ -358,8 +378,8 @@
         <tr class="editor-row">
             <td></td>
             <td><input type="date" class="form-control form-control-sm" @bind="e.EntryDate" aria-label="Date" /></td>
-            <td>
-                <div class="d-flex flex-wrap gap-1">
+            <td class="@(Compact ? "details-inline" : "")">
+                <div class="d-flex flex-wrap gap-1 align-items-center">
                     <select class="form-select form-select-sm w-auto" @bind="e.CategoryId" aria-label="Category">
                         @foreach (var c in categories)
                         {
@@ -369,6 +389,13 @@
                     @if (cat?.RequiresStudent == true)
                     {
                         <SearchableSelect Items="students" @bind-Value="e.StudentId" Placeholder="Search student…" CssClass="flex-grow-1" />
+                    }
+                    @if (Compact && cat is not null)
+                    {
+                        foreach (var f in InlineFields(cat))
+                        {
+                            @InlineField(e, f)
+                        }
                     }
                 </div>
             </td>
@@ -394,13 +421,14 @@
                 <button class="btn btn-outline-secondary btn-sm" @onclick="CancelEdit">@(AlwaysShowNewRow && e.Id == 0 ? "Clear" : "Cancel")</button>
             </td>
         </tr>
+        if (Compact) return;
         <tr class="editor-row editor-detail">
             <td></td>
             <td colspan="8">
                 <div class="row g-2">
                     @if (cat is not null)
                     {
-                        foreach (var f in EditorFields(cat))
+                        foreach (var f in cat.DetailFields)
                         {
                             if (f.FieldType == DetailFieldType.TimeRange)
                             {
@@ -465,5 +493,34 @@
                 </div>
             </td>
         </tr>
+    };
+
+    private RenderFragment InlineField(FinancialEntryInput e, CategoryDetailField f) => __builder =>
+    {
+        if (f.FieldType == DetailFieldType.TimeRange)
+        {
+            <div class="inline-field" title="@f.Label">
+                <span class="inline-label">Start</span>
+                <input class="form-control form-control-sm inline-time" type="time" aria-label="Start time"
+                       value="@RangePart(e, f, true)" @onchange="ev => SetRangePart(e, f, true, ev.Value?.ToString())" />
+                <span class="inline-label">Stop</span>
+                <input class="form-control form-control-sm inline-time" type="time" aria-label="Stop time"
+                       value="@RangePart(e, f, false)" @onchange="ev => SetRangePart(e, f, false, ev.Value?.ToString())" />
+            </div>
+        }
+        else if (f.FieldType == DetailFieldType.Number)
+        {
+            <div class="inline-field" title="@f.Label">
+                <span class="inline-label">@(f.FieldKey == "persons" ? "Persons" : f.Label)</span>
+                <input class="form-control form-control-sm inline-number int-input" type="text" inputmode="numeric" maxlength="4"
+                       aria-label="@f.Label" placeholder="0" value="@DetailValue(e, f)" @onchange="ev => SetDetail(e, f, ev.Value?.ToString())" />
+            </div>
+        }
+        else
+        {
+            <input class="form-control form-control-sm w-auto" placeholder="@f.Label" aria-label="@f.Label"
+                   type="@(f.FieldType switch { DetailFieldType.Date => "date", DetailFieldType.Time => "time", _ => "text" })"
+                   value="@DetailValue(e, f)" @onchange="ev => SetDetail(e, f, ev.Value?.ToString())" />
+        }
     };
 }

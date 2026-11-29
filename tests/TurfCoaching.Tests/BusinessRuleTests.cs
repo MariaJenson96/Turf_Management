@@ -217,6 +217,25 @@ public class FinancialEntryValidationTests
         else Assert.Contains(errors, e => e.Contains(error));
     }
 
+    [Theory]
+    [InlineData("12", null)]
+    [InlineData("0", "whole number")]
+    [InlineData("2.5", "whole number")]
+    [InlineData("abc", "whole number")]
+    [InlineData("10000", "whole number")]
+    public void Persons_must_be_a_whole_number(string value, string? error)
+    {
+        var cat = new ActivityCategory
+        {
+            Id = SeedData.SwimmingPoolCategoryId, Name = "Swimming Pool",
+            DetailFields = [new CategoryDetailField { Id = 5, FieldKey = "persons", Label = "No. of Persons", FieldType = DetailFieldType.Number, IsActive = true }]
+        };
+        var input = new FinancialEntryInput { EntryDate = new(2026, 11, 1), Cash = 100, Details = [new DetailValue(5, "No. of Persons", value)] };
+        var errors = FinancialEntryService.Validate(input, cat);
+        if (error is null) Assert.Empty(errors);
+        else Assert.Contains(errors, e => e.Contains(error));
+    }
+
     [Fact]
     public void Time_range_parses_24_hour_values()
     {

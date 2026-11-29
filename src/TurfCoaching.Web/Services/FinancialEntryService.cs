@@ -162,6 +162,16 @@ public class FinancialEntryService(IAppDbContextFactory dbFactory, ICurrentUser 
                 else if (to <= from)
                     errors.Add($"{field.Label}: the end time must be after the start time.");
             }
+        if (category is not null)
+            foreach (var field in category.DetailFields.Where(f => f.IsActive && f.FieldType == DetailFieldType.Number))
+            {
+                var value = i.Details.FirstOrDefault(d => d.FieldId == field.Id)?.Value;
+                if (string.IsNullOrWhiteSpace(value)) continue;
+                var isCount = field.FieldKey == "persons";
+                if (!decimal.TryParse(value, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var n) || n < 0
+                    || (isCount && (n != decimal.Truncate(n) || n < 1 || n > 9999)))
+                    errors.Add(isCount ? $"{field.Label}: enter a whole number from 1 to 9999." : $"{field.Label}: enter a valid number.");
+            }
         return errors;
     }
 

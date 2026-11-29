@@ -408,6 +408,28 @@ namespace TurfCoaching.Web.Data.Migrations
                             IsRequired = false,
                             Label = "Lane",
                             SortOrder = 3
+                        },
+                        new
+                        {
+                            Id = 7,
+                            ActivityCategoryId = 2,
+                            FieldKey = "persons",
+                            FieldType = 2,
+                            IsActive = true,
+                            IsRequired = false,
+                            Label = "No. of Persons",
+                            SortOrder = 4
+                        },
+                        new
+                        {
+                            Id = 8,
+                            ActivityCategoryId = 3,
+                            FieldKey = "slot",
+                            FieldType = 5,
+                            IsActive = true,
+                            IsRequired = false,
+                            Label = "Time Slot",
+                            SortOrder = 0
                         });
                 });
 

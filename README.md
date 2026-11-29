@@ -120,6 +120,9 @@ TURF_TEST_SQL="Server=localhost,1433;User Id=sa;Password=<pwd>;TrustServerCertif
 
 ## Key design rules
 
+* **Amount fields**: accept numbers only (letters and symbols are blocked as you type or paste), at most two
+  decimals, and are shown in Indian format (`1,50,000.00`); the server re-validates every amount.
+
 * **Money**: `decimal` everywhere, `decimal(18,2)` columns, en-IN display (`₹1,50,000.00`). Percentage shares are
   rounded half away from zero to 2 dp, and the business remainder is calculated by subtraction, so the
   coach + admin + business amounts always add up exactly to the fee.
@@ -145,7 +148,7 @@ TURF_TEST_SQL="Server=localhost,1433;User Id=sa;Password=<pwd>;TrustServerCertif
 | Notification timing | Sent after a configurable delay (default 30 min) by a background worker, so a quick correction cancels the message. |
 | Recipient | Per-student choice (Student / Guardian / Both); **minors are always redirected to the guardian**. |
 | Channel | Per-student Email and/or WhatsApp. WhatsApp needs a recorded opt-in and uses an approved template; email is sent unless the address has opted out. Automation is **off** until enabled in Notifications. |
-| Turf / Pool fields | Configurable per category in Settings → Categories (seeded: Time Slot as a from–to time picker, Hours, Booked By; Session Type, No. of Persons, Lane). The Dashboard entry row is simplified: it always shows one blank row and hides Hours, Booked By, Description, GP Pay reference and Remarks; Financial Management keeps the full form. |
+| Turf / Pool fields | Configurable per category in Settings → Categories (seeded — Turf: Time Slot, Hours, Booked By, No. of Persons; Swimming Pool: Time Slot, Session Type, No. of Persons, Lane). Time Slot is a start–stop time picker; persons is a whole number. The Dashboard entry is a single row that is always open: Turf and Swimming Pool show Start, Stop and Persons inline (Coach shows the student picker); Financial Management keeps the full form. |
 | Menu | The six required views, plus Student Fees (§7 asks for a separate view), Reports, Notifications and Settings, all at the top level. |
 
 ## Roles

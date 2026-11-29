@@ -1,6 +1,10 @@
-@* Accepts INR amounts with up to two decimals; rejects malformed input. Empty = null. *@
-<input type="text" inputmode="decimal" class="form-control form-control-sm text-end @(invalid ? "is-invalid" : "") @CssClass"
-       placeholder="@Placeholder" value="@text" @onchange="OnChange" aria-label="@AriaLabel" disabled="@Disabled" />
+@* Amount field: numbers only (enforced as you type by wwwroot/js/money-input.js), up to two decimals,
+   shown in Indian format (1,50,000.00). Empty = null. Server-side parsing re-validates every value. *@
+<input type="text" inputmode="decimal" autocomplete="off" maxlength="20"
+       class="form-control form-control-sm text-end money-input @(invalid ? "is-invalid" : "") @CssClass"
+       data-allow-negative="@(AllowNegative ? "true" : "false")"
+       placeholder="@Placeholder" value="@text" @onchange="OnChange" aria-label="@AriaLabel" disabled="@Disabled"
+       title="@(invalid ? "Enter a valid amount (numbers only, up to 2 decimals)" : null)" />
 
 @code {
     [Parameter] public decimal? Value { get; set; }
@@ -14,29 +18,36 @@
     private string? text;
     private bool invalid;
     private decimal? lastValue;
+    private bool initialised;
 
     protected override void OnParametersSet()
     {
-        if (Value != lastValue || text is null)
+        if (!initialised || Value != lastValue)
         {
-            text = Value?.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+            text = Format(Value);
             lastValue = Value;
             invalid = false;
+            initialised = true;
         }
     }
 
+    /// <summary>en-IN grouping with two decimals, e.g. 150000 → "1,50,000.00".</summary>
+    public static string? Format(decimal? value) => value is null ? null : Money.Number(value.Value);
+
     private async Task OnChange(ChangeEventArgs e)
     {
-        text = e.Value?.ToString();
-        if (Money.TryParse(text, out var parsed) && (AllowNegative || parsed is null or >= 0))
+        var raw = e.Value?.ToString();
+        if (Money.TryParse(raw, out var parsed) && (AllowNegative || parsed is null or >= 0))
         {
             invalid = false;
-            lastValue = parsed;
-            await ValueChanged.InvokeAsync(parsed);
+            lastValue = parsed is null ? null : Money.Round(parsed.Value);
+            text = Format(lastValue);
+            await ValueChanged.InvokeAsync(lastValue);
         }
         else
         {
             invalid = true;
+            text = raw;
             lastValue = null;
             await ValueChanged.InvokeAsync(null);
         }
