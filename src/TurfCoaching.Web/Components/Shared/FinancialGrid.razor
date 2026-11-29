@@ -30,16 +30,16 @@
                 <th rowspan="2" class="col-exp"></th>
                 <th rowspan="2" class="col-date">Date</th>
                 <th rowspan="2">Details</th>
-                <th colspan="2" class="text-center grp">Payment</th>
-                <th colspan="2" class="text-center grp">Transaction Type</th>
+                <th colspan="2" class="text-center grp grp-income">Income</th>
+                <th colspan="2" class="text-center grp grp-expense">Expense</th>
                 <th rowspan="2" class="text-end col-amt">Total Amount</th>
                 <th rowspan="2" class="col-act"></th>
             </tr>
             <tr>
                 <th class="text-end col-amt">GP Pay</th>
                 <th class="text-end col-amt">Cash</th>
-                <th class="text-end col-amt">Income</th>
-                <th class="text-end col-amt">Expense</th>
+                <th class="text-end col-amt">GP Pay</th>
+                <th class="text-end col-amt">Cash</th>
             </tr>
         </thead>
         <tbody>
@@ -79,10 +79,10 @@
                         @if (r.Kind == FinancialEntryKind.Reversal) { <span class="badge text-bg-warning ms-1">Reversal</span> }
                         @if (r.IsReversed) { <span class="badge text-bg-secondary ms-1">Reversed</span> }
                     </td>
-                    <td class="text-end">@Amt(r.GpPay)</td>
-                    <td class="text-end">@Amt(r.Cash)</td>
-                    <td class="text-end text-success">@Amt(r.Income)</td>
-                    <td class="text-end text-danger">@Amt(r.Expense)</td>
+                    <td class="text-end text-success">@Amt(r.Type == TransactionType.Income ? r.GpPay : 0)</td>
+                    <td class="text-end text-success">@Amt(r.Type == TransactionType.Income ? r.Cash : 0)</td>
+                    <td class="text-end text-danger">@Amt(r.Type == TransactionType.Expense ? r.GpPay : 0)</td>
+                    <td class="text-end text-danger">@Amt(r.Type == TransactionType.Expense ? r.Cash : 0)</td>
                     <td class="text-end fw-semibold @(r.Total < 0 ? "text-danger" : "")">@Money.Inr(r.Total)</td>
                     <td class="col-act text-end text-nowrap">
                         @if (canEdit && CanStartEdit)
@@ -149,9 +149,10 @@
             }
         </tbody>
         <GrandTotalFooter LeadingColumns="3" Count="rows.Count"
-                          GpNet="@rows.Sum(r => r.Type == TransactionType.Income ? r.GpPay : -r.GpPay)"
-                          CashNet="@rows.Sum(r => r.Type == TransactionType.Income ? r.Cash : -r.Cash)"
-                          Income="@rows.Sum(r => r.Income)" Expense="@rows.Sum(r => r.Expense)" />
+                          IncomeGp="@rows.Where(r => r.Type == TransactionType.Income).Sum(r => r.GpPay)"
+                          IncomeCash="@rows.Where(r => r.Type == TransactionType.Income).Sum(r => r.Cash)"
+                          ExpenseGp="@rows.Where(r => r.Type == TransactionType.Expense).Sum(r => r.GpPay)"
+                          ExpenseCash="@rows.Where(r => r.Type == TransactionType.Expense).Sum(r => r.Cash)" />
     </table>
 </div>
 
@@ -183,12 +184,19 @@
 
     private FinancialEntryInput? AfterEdit() => canEdit ? NewInput() : null;
 
-    private FinancialEntryInput NewInput() => new()
+    // Editor amounts: the side (Income / Expense) that has an amount decides the entry type.
+    private decimal? incGp, incCash, expGp, expCash;
+
+    private FinancialEntryInput NewInput()
     {
-        EntryDate = Today,
-        CategoryId = Filter.CategoryId ?? categories.FirstOrDefault()?.Id ?? 0,
-        Type = TransactionType.Income
-    };
+        incGp = incCash = expGp = expCash = null;
+        return new()
+        {
+            EntryDate = Today,
+            CategoryId = Filter.CategoryId ?? categories.FirstOrDefault()?.Id ?? 0,
+            Type = TransactionType.Income
+        };
+    }
 
     private void CancelEdit()
     {
@@ -289,6 +297,28 @@
             CashReference = r.CashReference, Description = r.Description, Remarks = r.Remarks,
             Details = r.Details.ToList(), Version = r.Version, PostAsFeeReceipt = false
         };
+        var income = r.Type == TransactionType.Income;
+        incGp = income && r.GpPay != 0 ? r.GpPay : null;
+        incCash = income && r.Cash != 0 ? r.Cash : null;
+        expGp = !income && r.GpPay != 0 ? r.GpPay : null;
+        expCash = !income && r.Cash != 0 ? r.Cash : null;
+    }
+
+    /// <summary>Maps the four editor amounts onto the entry; refuses amounts on both sides.</summary>
+    private bool ApplyAmounts(FinancialEntryInput e)
+    {
+        var income = (incGp ?? 0) + (incCash ?? 0);
+        var expense = (expGp ?? 0) + (expCash ?? 0);
+        if (income > 0 && expense > 0)
+        {
+            ClearMessages();
+            ErrorMessage = "Enter the amount under Income or under Expense, not both. Use a separate row for each.";
+            return false;
+        }
+        e.Type = expense > 0 ? TransactionType.Expense : TransactionType.Income;
+        e.GpPay = e.Type == TransactionType.Income ? incGp : expGp;
+        e.Cash = e.Type == TransactionType.Income ? incCash : expCash;
+        return true;
     }
 
     private ActivityCategory? Cat(int id) => categories.FirstOrDefault(c => c.Id == id);
@@ -315,6 +345,7 @@
         if (editing is null) return;
         var e = editing;
         duplicateWarning = null;
+        if (!ApplyAmounts(e)) return;
         bool ok;
         try
         {
@@ -366,7 +397,7 @@
     private RenderFragment EditorRows(FinancialEntryInput e) => __builder =>
     {
         var cat = Cat(e.CategoryId);
-        var total = (e.GpPay ?? 0) + (e.Cash ?? 0);
+        var net = (incGp ?? 0) + (incCash ?? 0) - (expGp ?? 0) - (expCash ?? 0);
         <tr class="editor-row">
             <td></td>
             <td><input type="date" class="form-control form-control-sm" @bind="e.EntryDate" aria-label="Date" /></td>
@@ -391,23 +422,11 @@
                     }
                 </div>
             </td>
-            <td><MoneyInput @bind-Value="e.GpPay" AriaLabel="GP Pay amount" /></td>
-            <td><MoneyInput @bind-Value="e.Cash" AriaLabel="Cash amount" /></td>
-            <td class="text-end">
-                <label class="form-check-label small d-block">
-                    <input type="radio" class="form-check-input" name="type-@e.Id" checked="@(e.Type == TransactionType.Income)"
-                           @onchange="() => e.Type = TransactionType.Income" /> Income
-                </label>
-                <span class="text-success">@(e.Type == TransactionType.Income ? Money.Inr(total) : "–")</span>
-            </td>
-            <td class="text-end">
-                <label class="form-check-label small d-block">
-                    <input type="radio" class="form-check-input" name="type-@e.Id" checked="@(e.Type == TransactionType.Expense)"
-                           @onchange="() => e.Type = TransactionType.Expense" /> Expense
-                </label>
-                <span class="text-danger">@(e.Type == TransactionType.Expense ? Money.Inr(total) : "–")</span>
-            </td>
-            <td class="text-end fw-semibold">@Money.Inr(e.Type == TransactionType.Income ? total : -total)</td>
+            <td class="amt-income"><MoneyInput @bind-Value="incGp" AriaLabel="Income GP Pay amount" Disabled="@((expGp ?? 0) + (expCash ?? 0) > 0)" /></td>
+            <td class="amt-income"><MoneyInput @bind-Value="incCash" AriaLabel="Income Cash amount" Disabled="@((expGp ?? 0) + (expCash ?? 0) > 0)" /></td>
+            <td class="amt-expense"><MoneyInput @bind-Value="expGp" AriaLabel="Expense GP Pay amount" Disabled="@((incGp ?? 0) + (incCash ?? 0) > 0)" /></td>
+            <td class="amt-expense"><MoneyInput @bind-Value="expCash" AriaLabel="Expense Cash amount" Disabled="@((incGp ?? 0) + (incCash ?? 0) > 0)" /></td>
+            <td class="text-end fw-semibold @(net < 0 ? "text-danger" : "")">@Money.Inr(net)</td>
             <td class="text-end text-nowrap">
                 <button class="btn btn-success btn-sm" @onclick="Save" disabled="@Busy">Save</button>
                 <button class="btn btn-outline-secondary btn-sm" @onclick="CancelEdit">@(e.Id == 0 ? "Clear" : "Cancel")</button>

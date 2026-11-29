@@ -1,20 +1,20 @@
-@* Non-editable grand total footer for the financial grid. *@
+@* Non-editable grand total footer for the financial grid: Income (GP Pay, Cash) | Expense (GP Pay, Cash) | Net. *@
 <tfoot class="grand-total">
     <tr>
         <th colspan="@LeadingColumns" class="text-end">Grand Total <small class="fw-normal text-muted">(@Count entries)</small></th>
-        <th class="text-end" title="GP Pay income − GP Pay expense">@Money.Inr(GpNet)</th>
-        <th class="text-end" title="Cash income − Cash expense">@Money.Inr(CashNet)</th>
-        <th class="text-end text-success">@Money.Inr(Income)</th>
-        <th class="text-end text-danger">@Money.Inr(Expense)</th>
+        <th class="text-end text-success">@Money.Inr(IncomeGp)</th>
+        <th class="text-end text-success">@Money.Inr(IncomeCash)</th>
+        <th class="text-end text-danger">@Money.Inr(ExpenseGp)</th>
+        <th class="text-end text-danger">@Money.Inr(ExpenseCash)</th>
         <th class="text-end @(Net < 0 ? "text-danger" : "")">@Money.Inr(Net)</th>
         <th></th>
     </tr>
     <tr class="small text-muted">
-        <td colspan="@LeadingColumns"></td>
-        <td class="text-end">GP Pay net</td>
-        <td class="text-end">Cash net</td>
-        <td class="text-end">Income</td>
-        <td class="text-end">Expense</td>
+        <td colspan="@LeadingColumns" class="text-end">Income @Money.Inr(Income) · Expense @Money.Inr(Expense)</td>
+        <td class="text-end">Income GP Pay</td>
+        <td class="text-end">Income Cash</td>
+        <td class="text-end">Expense GP Pay</td>
+        <td class="text-end">Expense Cash</td>
         <td class="text-end">Net</td>
         <td></td>
     </tr>
@@ -23,9 +23,11 @@
 @code {
     [Parameter] public int LeadingColumns { get; set; } = 2;
     [Parameter] public int Count { get; set; }
-    [Parameter] public decimal GpNet { get; set; }
-    [Parameter] public decimal CashNet { get; set; }
-    [Parameter] public decimal Income { get; set; }
-    [Parameter] public decimal Expense { get; set; }
+    [Parameter] public decimal IncomeGp { get; set; }
+    [Parameter] public decimal IncomeCash { get; set; }
+    [Parameter] public decimal ExpenseGp { get; set; }
+    [Parameter] public decimal ExpenseCash { get; set; }
+    private decimal Income => IncomeGp + IncomeCash;
+    private decimal Expense => ExpenseGp + ExpenseCash;
     private decimal Net => Income - Expense;
 }

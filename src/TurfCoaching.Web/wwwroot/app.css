@@ -228,3 +228,8 @@ a, .btn-link { color: var(--brand-2); }
 .amount-mismatch { color: var(--neg) !important; background: #fdecea !important; font-weight: 700; }
 .recon-detail { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
 @media (max-width: 1000px) { .recon-detail { grid-template-columns: 1fr; } }
+
+/* Dashboard grid: Income / Expense column groups */
+.fin-grid thead th.grp-income { color: var(--pos); }
+.fin-grid thead th.grp-expense { color: var(--neg); }
+.fin-grid td.amt-income, .fin-grid td.amt-expense { width: 8.5rem; min-width: 8.5rem; }

@@ -125,6 +125,13 @@ TURF_TEST_SQL="Server=localhost,1433;User Id=sa;Password=<pwd>;TrustServerCertif
 | `Domain` | Entities, enums, business rules (`Money`, `AllocationCalculator`, `FeeRules`, `ContactRules`) |
 | `Infrastructure` | Roles/policies, current user, DbContext factory, email (SMTP) and WhatsApp Business Platform (Cloud API) adapters |
 
+## Dashboard grid
+
+Columns: Date | Details | **Income** (GP Pay, Cash) | **Expense** (GP Pay, Cash) | Total Amount. Type the amount under
+Income or under Expense; the side used decides the entry type (an entry cannot have amounts on both sides — the
+other side is disabled while one side has an amount). The footer shows the four column totals and the net
+(Income − Expense).
+
 ## Bank Reconciliation
 
 Top-level view that compares the income recorded in the app with the deposits on the bank statement.
