@@ -145,7 +145,7 @@ TURF_TEST_SQL="Server=localhost,1433;User Id=sa;Password=<pwd>;TrustServerCertif
 | Notification timing | Sent after a configurable delay (default 30 min) by a background worker, so a quick correction cancels the message. |
 | Recipient | Per-student choice (Student / Guardian / Both); **minors are always redirected to the guardian**. |
 | Channel | Per-student Email and/or WhatsApp. WhatsApp needs a recorded opt-in and uses an approved template; email is sent unless the address has opted out. Automation is **off** until enabled in Notifications. |
-| Turf / Pool fields | Configurable per category in Settings → Categories (seeded: Time Slot, Hours, Booked By; Session Type, No. of Persons, Lane). |
+| Turf / Pool fields | Configurable per category in Settings → Categories (seeded: Time Slot as a from–to time picker, Hours, Booked By; Session Type, No. of Persons, Lane). The Dashboard entry row is simplified: it always shows one blank row and hides Hours, Booked By, Description, GP Pay reference and Remarks; Financial Management keeps the full form. |
 | Menu | The six required views, plus Student Fees (§7 asks for a separate view), Reports, Notifications and Settings, all at the top level. |
 
 ## Roles

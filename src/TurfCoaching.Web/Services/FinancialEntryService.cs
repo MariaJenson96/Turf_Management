@@ -61,6 +61,8 @@ public class FinancialEntryInput
     public string? Remarks { get; set; }
     /// <summary>For coaching income: post as a student fee receipt (applied to invoices, allocations accrued).</summary>
     public bool PostAsFeeReceipt { get; set; } = true;
+    /// <summary>Set after the user confirms a suspected duplicate fee receipt.</summary>
+    public bool ConfirmPossibleDuplicate { get; set; }
     public List<DetailValue> Details { get; set; } = [];
     public Guid Version { get; set; }
 }
@@ -150,6 +152,16 @@ public class FinancialEntryService(IAppDbContextFactory dbFactory, ICurrentUser 
             foreach (var field in category.DetailFields.Where(f => f.IsActive && f.IsRequired))
                 if (string.IsNullOrWhiteSpace(i.Details.FirstOrDefault(d => d.FieldId == field.Id)?.Value))
                     errors.Add($"{field.Label} is required.");
+        if (category is not null)
+            foreach (var field in category.DetailFields.Where(f => f.IsActive && f.FieldType == DetailFieldType.TimeRange))
+            {
+                var value = i.Details.FirstOrDefault(d => d.FieldId == field.Id)?.Value;
+                if (string.IsNullOrWhiteSpace(value)) continue;
+                if (!TimeRangeValue.TryParse(value, out var from, out var to))
+                    errors.Add($"{field.Label}: select both a start and an end time.");
+                else if (to <= from)
+                    errors.Add($"{field.Label}: the end time must be after the start time.");
+            }
         return errors;
     }
 
@@ -179,7 +191,8 @@ public class FinancialEntryService(IAppDbContextFactory dbFactory, ICurrentUser 
                 TransactionReference = gp > 0 ? input.GpReference : input.CashReference,
                 Remarks = input.Remarks,
                 Description = input.Description,
-                Details = input.Details
+                Details = input.Details,
+                ConfirmPossibleDuplicate = input.ConfirmPossibleDuplicate
             });
             return payment.FinancialEntryId;
         }

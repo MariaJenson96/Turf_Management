@@ -252,7 +252,7 @@
                                 <option value="@PaymentMethod.GPPay">GP Pay</option>
                             </select>
                         </div>
-                        <div><label class="form-label small mb-0">Reference @(pay.Method == PaymentMethod.GPPay ? "*" : "")</label><input class="form-control form-control-sm" @bind="pay.TransactionReference" placeholder="UPI / receipt no." /></div>
+                        <div><label class="form-label small mb-0">Reference</label><input class="form-control form-control-sm" @bind="pay.TransactionReference" placeholder="UPI / receipt no." /></div>
                         <div class="flex-grow-1"><label class="form-label small mb-0">Remarks</label><input class="form-control form-control-sm" @bind="pay.Remarks" /></div>
                         <button class="btn btn-success btn-sm" @onclick="() => RecordPayment()" disabled="@Busy">Post receipt</button>
                     </div>

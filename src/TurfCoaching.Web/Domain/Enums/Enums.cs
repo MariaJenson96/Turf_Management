@@ -43,4 +43,5 @@ public enum NotificationRecipient { Student = 1, Guardian = 2, Both = 3 }
 
 public enum NotificationStatus { Pending = 1, Sent = 2, Failed = 3, Suppressed = 4, Cancelled = 5 }
 
-public enum DetailFieldType { Text = 1, Number = 2, Date = 3, Time = 4 }
+/// <summary>TimeRange values are stored as "HH:mm-HH:mm" (24-hour), e.g. "18:00-20:00".</summary>
+public enum DetailFieldType { Text = 1, Number = 2, Date = 3, Time = 4, TimeRange = 5 }

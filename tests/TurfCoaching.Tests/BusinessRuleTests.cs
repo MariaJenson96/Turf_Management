@@ -197,6 +197,33 @@ public class FinancialEntryValidationTests
         Assert.Empty(FinancialEntryService.Validate(input, Turf));
     }
 
+    private static ActivityCategory TurfWithSlot => new()
+    {
+        Id = SeedData.TurfCategoryId, Name = "Turf",
+        DetailFields = [new CategoryDetailField { Id = 1, Label = "Time Slot", FieldType = DetailFieldType.TimeRange, IsActive = true }]
+    };
+
+    [Theory]
+    [InlineData("18:00-20:00", null)]
+    [InlineData("18:00:00-20:00:00", null)]
+    [InlineData("20:00-18:00", "end time must be after")]
+    [InlineData("18:00-", "select both")]
+    [InlineData("6-8 PM", "select both")]
+    public void Time_slot_range_is_validated(string value, string? error)
+    {
+        var input = new FinancialEntryInput { EntryDate = new(2026, 11, 1), Cash = 100, Details = [new DetailValue(1, "Time Slot", value)] };
+        var errors = FinancialEntryService.Validate(input, TurfWithSlot);
+        if (error is null) Assert.Empty(errors);
+        else Assert.Contains(errors, e => e.Contains(error));
+    }
+
+    [Fact]
+    public void Time_range_parses_24_hour_values()
+    {
+        Assert.True(TimeRangeValue.TryParse("06:30-08:00", out var from, out var to));
+        Assert.Equal((new TimeOnly(6, 30), new TimeOnly(8, 0)), (from, to));
+    }
+
     [Fact]
     public void Row_totals_are_income_minus_expense()
     {

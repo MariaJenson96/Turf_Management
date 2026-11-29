@@ -7,8 +7,17 @@
 
 <AlertBar Error="@ErrorMessage" Success="@SuccessMessage" OnDismiss="ClearMessages" />
 
+@if (duplicateWarning is not null)
+{
+    <div class="alert alert-warning d-flex flex-wrap gap-2 align-items-center py-2">
+        <span>@duplicateWarning</span>
+        <button class="btn btn-warning btn-sm" @onclick="ConfirmDuplicate" disabled="@Busy">Post anyway</button>
+        <button class="btn btn-outline-secondary btn-sm" @onclick="() => duplicateWarning = null">Cancel</button>
+    </div>
+}
+
 <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
-    @if (canEdit)
+    @if (canEdit && !AlwaysShowNewRow)
     {
         <button class="btn btn-primary btn-sm" @onclick="StartNew" disabled="@(editing is not null)">
             <span aria-hidden="true">＋</span> Add entry
@@ -76,7 +85,7 @@
                     <td class="text-end text-danger">@Amt(r.Expense)</td>
                     <td class="text-end fw-semibold @(r.Total < 0 ? "text-danger" : "")">@Money.Inr(r.Total)</td>
                     <td class="col-act text-end text-nowrap">
-                        @if (canEdit && editing is null)
+                        @if (canEdit && CanStartEdit)
                         {
                             if (confirmDelete == r.Id)
                             {
@@ -104,7 +113,7 @@
                             <div class="detail-grid">
                                 @foreach (var d in r.Details)
                                 {
-                                    <div><span class="text-muted">@d.Label:</span> @d.Value</div>
+                                    <div><span class="text-muted">@d.Label:</span> @DisplayDetail(d)</div>
                                 }
                                 @if (r.GpReference is not null) { <div><span class="text-muted">GP Pay ref:</span> @r.GpReference</div> }
                                 @if (r.CashReference is not null) { <div><span class="text-muted">Cash ref:</span> @r.CashReference</div> }
@@ -150,6 +159,12 @@
     [Parameter] public FinanceFilter Filter { get; set; } = new();
     /// <summary>Raised after a successful create/update/delete so summary cards can refresh.</summary>
     [Parameter] public EventCallback OnChanged { get; set; }
+    /// <summary>Keeps one blank entry row open at the top of the grid, ready to fill in (Dashboard).</summary>
+    [Parameter] public bool AlwaysShowNewRow { get; set; }
+    /// <summary>Simplified editor: hides Description, GP Pay reference and Remarks (Dashboard).</summary>
+    [Parameter] public bool Compact { get; set; }
+    /// <summary>Detail field keys not shown in the editor (required fields are always shown).</summary>
+    [Parameter] public IReadOnlyCollection<string> HiddenDetailFields { get; set; } = [];
 
     private List<FinancialEntryRow> rows = [];
     private List<ActivityCategory> categories = [];
@@ -167,6 +182,54 @@
         canEdit = await CurrentUser.IsAuthorizedAsync(Policies.FinanceEdit);
         categories = await Lookups.GetCategoriesAsync();
         students = await Lookups.GetStudentsAsync();
+        if (AlwaysShowNewRow && canEdit) editing = NewInput();
+    }
+
+    private bool CanStartEdit => editing is null || (AlwaysShowNewRow && editing.Id == 0);
+
+    private FinancialEntryInput? AfterEdit() => AlwaysShowNewRow && canEdit ? NewInput() : null;
+
+    private FinancialEntryInput NewInput() => new()
+    {
+        EntryDate = Today,
+        CategoryId = Filter.CategoryId ?? categories.FirstOrDefault()?.Id ?? 0,
+        Type = TransactionType.Income
+    };
+
+    private void CancelEdit()
+    {
+        ClearMessages();
+        duplicateWarning = null;
+        editing = AfterEdit();
+    }
+
+    private IEnumerable<CategoryDetailField> EditorFields(ActivityCategory cat)
+        => cat.DetailFields.Where(f => f.IsRequired || !HiddenDetailFields.Contains(f.FieldKey));
+
+    private string? DisplayDetail(DetailValue d)
+    {
+        var field = d.FieldId is { } id ? categories.SelectMany(c => c.DetailFields).FirstOrDefault(f => f.Id == id) : null;
+        if (field?.FieldType == DetailFieldType.TimeRange && TimeRangeValue.TryParse(d.Value, out var from, out var to))
+            return $"{from:hh:mm tt} – {to:hh:mm tt}";
+        if (field?.FieldType == DetailFieldType.Time && TimeOnly.TryParse(d.Value, out var t)) return t.ToString("hh:mm tt");
+        return d.Value;
+    }
+
+    private string RangePart(FinancialEntryInput e, CategoryDetailField f, bool start)
+    {
+        var raw = DetailValue(e, f);
+        if (string.IsNullOrEmpty(raw)) return "";
+        var parts = raw.Split('-');
+        return start ? parts[0] : parts.Length > 1 ? parts[1] : "";
+    }
+
+    private void SetRangePart(FinancialEntryInput e, CategoryDetailField f, bool start, string? value)
+    {
+        // Browsers report time inputs as "HH:mm" or "HH:mm:ss"; store HH:mm.
+        var normalised = TimeOnly.TryParse(value, System.Globalization.CultureInfo.InvariantCulture, out var t) ? t.ToString("HH:mm") : "";
+        var from = start ? normalised : RangePart(e, f, true);
+        var to = start ? RangePart(e, f, false) : normalised;
+        SetDetail(e, f, string.IsNullOrEmpty(from) && string.IsNullOrEmpty(to) ? null : $"{from}-{to}");
     }
 
     private FinanceFilter? lastFilter;
@@ -200,12 +263,7 @@
     private void StartNew()
     {
         ClearMessages();
-        editing = new FinancialEntryInput
-        {
-            EntryDate = Today,
-            CategoryId = Filter.CategoryId ?? categories.FirstOrDefault()?.Id ?? 0,
-            Type = TransactionType.Income
-        };
+        editing = NewInput();
     }
 
     private void StartEdit(FinancialEntryRow r)
@@ -231,21 +289,40 @@
         e.Details.Add(new DetailValue(f.Id, f.Label, value));
     }
 
+    private string? duplicateWarning;
+
+    private async Task ConfirmDuplicate()
+    {
+        if (editing is null) return;
+        editing.ConfirmPossibleDuplicate = true;
+        await Save();
+    }
+
     private async Task Save()
     {
         if (editing is null) return;
         var e = editing;
-        var ok = await RunAsync(async () => await Finance.SaveAsync(e), e.Id == 0 ? "Entry added." : "Entry updated.");
+        duplicateWarning = null;
+        bool ok;
+        try
+        {
+            ok = await RunAsync(async () => await Finance.SaveAsync(e), e.Id == 0 ? "Entry added." : "Entry updated.", rethrowDuplicate: true);
+        }
+        catch (PossibleDuplicatePaymentException ex)
+        {
+            duplicateWarning = ex.Message;
+            return;
+        }
         if (ok)
         {
-            editing = null;
+            editing = AfterEdit();
             await ReloadAsync();
             SuccessMessage = e.Id == 0 ? "Entry added." : "Entry updated.";
             await OnChanged.InvokeAsync();
         }
         else if (ErrorMessage?.Contains("changed by someone else") == true)
         {
-            editing = null;
+            editing = AfterEdit();
             var msg = ErrorMessage;
             await ReloadAsync();
             ErrorMessage = msg;
@@ -314,7 +391,7 @@
             <td class="text-end fw-semibold">@Money.Inr(e.Type == TransactionType.Income ? total : -total)</td>
             <td class="text-end text-nowrap">
                 <button class="btn btn-success btn-sm" @onclick="Save" disabled="@Busy">Save</button>
-                <button class="btn btn-outline-secondary btn-sm" @onclick="() => editing = null">Cancel</button>
+                <button class="btn btn-outline-secondary btn-sm" @onclick="CancelEdit">@(AlwaysShowNewRow && e.Id == 0 ? "Clear" : "Cancel")</button>
             </td>
         </tr>
         <tr class="editor-row editor-detail">
@@ -323,8 +400,22 @@
                 <div class="row g-2">
                     @if (cat is not null)
                     {
-                        foreach (var f in cat.DetailFields)
+                        foreach (var f in EditorFields(cat))
                         {
+                            if (f.FieldType == DetailFieldType.TimeRange)
+                            {
+                                <div class="col-12 col-md-4">
+                                    <label class="form-label small mb-0">@f.Label @(f.IsRequired ? "*" : "")</label>
+                                    <div class="d-flex align-items-center gap-1">
+                                        <input class="form-control form-control-sm" type="time" aria-label="@f.Label from"
+                                               value="@RangePart(e, f, true)" @onchange="ev => SetRangePart(e, f, true, ev.Value?.ToString())" />
+                                        <span class="small text-muted">to</span>
+                                        <input class="form-control form-control-sm" type="time" aria-label="@f.Label to"
+                                               value="@RangePart(e, f, false)" @onchange="ev => SetRangePart(e, f, false, ev.Value?.ToString())" />
+                                    </div>
+                                </div>
+                                continue;
+                            }
                             <div class="col-6 col-md-3">
                                 <label class="form-label small mb-0">@f.Label @(f.IsRequired ? "*" : "")</label>
                                 <input class="form-control form-control-sm" type="@(f.FieldType switch { DetailFieldType.Number => "number", DetailFieldType.Date => "date", DetailFieldType.Time => "time", _ => "text" })"
@@ -332,11 +423,14 @@
                             </div>
                         }
                     }
-                    <div class="col-12 col-md-3">
-                        <label class="form-label small mb-0">Description</label>
-                        <input class="form-control form-control-sm" @bind="e.Description" maxlength="200" />
-                    </div>
-                    @if ((e.GpPay ?? 0) > 0)
+                    @if (!Compact)
+                    {
+                        <div class="col-12 col-md-3">
+                            <label class="form-label small mb-0">Description</label>
+                            <input class="form-control form-control-sm" @bind="e.Description" maxlength="200" />
+                        </div>
+                    }
+                    @if (!Compact && (e.GpPay ?? 0) > 0)
                     {
                         <div class="col-6 col-md-2">
                             <label class="form-label small mb-0">GP Pay reference</label>
@@ -350,10 +444,13 @@
                             <input class="form-control form-control-sm" @bind="e.CashReference" maxlength="100" />
                         </div>
                     }
-                    <div class="col-12 col-md-3">
-                        <label class="form-label small mb-0">Remarks</label>
-                        <input class="form-control form-control-sm" @bind="e.Remarks" maxlength="500" />
-                    </div>
+                    @if (!Compact)
+                    {
+                        <div class="col-12 col-md-3">
+                            <label class="form-label small mb-0">Remarks</label>
+                            <input class="form-control form-control-sm" @bind="e.Remarks" maxlength="500" />
+                        </div>
+                    }
                     @if (e.Id == 0 && cat?.RequiresStudent == true && e.Type == TransactionType.Income)
                     {
                         <div class="col-12">

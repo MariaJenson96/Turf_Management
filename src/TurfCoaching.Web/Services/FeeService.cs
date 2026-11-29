@@ -232,8 +232,6 @@ public class FeeService(IAppDbContextFactory dbFactory, ICurrentUser currentUser
         if (input.PaymentDate == default) throw new BusinessRuleException("Payment date is required.");
         if (input.PaymentDate > Today) throw new BusinessRuleException("Payment date cannot be in the future.");
         var reference = string.IsNullOrWhiteSpace(input.TransactionReference) ? null : input.TransactionReference.Trim();
-        if (input.Method == PaymentMethod.GPPay && reference is null)
-            throw new BusinessRuleException("Transaction reference is required for GP Pay receipts.");
 
         await using var db = await dbFactory.CreateAsync();
         await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);

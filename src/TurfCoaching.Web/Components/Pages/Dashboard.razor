@@ -31,10 +31,12 @@
     <div class="panel-head">
         <h2>Financial entries <small class="text-muted fw-normal">· @period</small></h2>
     </div>
-    <FinancialGrid Filter="filter" OnChanged="RefreshSummary" />
+    <FinancialGrid Filter="filter" OnChanged="RefreshSummary" AlwaysShowNewRow="true" Compact="true" HiddenDetailFields="dashboardHiddenFields" />
 </section>
 
 @code {
+    // Dashboard entry row shows only the essentials; Financial Management keeps the full form.
+    private static readonly string[] dashboardHiddenFields = ["hours", "bookedBy"];
     private string period = "This month";
     private FinanceFilter filter = new() { From = MonthStart, To = MonthEnd };
     private FinancialSummary? summary;

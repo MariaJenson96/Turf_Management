@@ -348,7 +348,7 @@ namespace TurfCoaching.Web.Data.Migrations
                             Id = 1,
                             ActivityCategoryId = 2,
                             FieldKey = "slot",
-                            FieldType = 1,
+                            FieldType = 5,
                             IsActive = true,
                             IsRequired = false,
                             Label = "Time Slot",

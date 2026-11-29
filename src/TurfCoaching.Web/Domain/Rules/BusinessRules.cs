@@ -93,6 +93,21 @@ public static class FeeRules
     }
 }
 
+public static class TimeRangeValue
+{
+    private static readonly string[] Formats = ["HH:mm", "HH:mm:ss"];
+
+    /// <summary>Parses "HH:mm-HH:mm" (seconds tolerated). Both ends are required.</summary>
+    public static bool TryParse(string? value, out TimeOnly from, out TimeOnly to)
+    {
+        from = to = default;
+        var parts = (value ?? "").Split('-');
+        return parts.Length == 2
+               && TimeOnly.TryParseExact(parts[0].Trim(), Formats, CultureInfo.InvariantCulture, DateTimeStyles.None, out from)
+               && TimeOnly.TryParseExact(parts[1].Trim(), Formats, CultureInfo.InvariantCulture, DateTimeStyles.None, out to);
+    }
+}
+
 public static partial class ContactRules
 {
     [GeneratedRegex(@"^(?:\+?91[\-\s]?|0)?[6-9]\d{9}$")]
