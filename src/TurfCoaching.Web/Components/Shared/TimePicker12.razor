@@ -1,0 +1,97 @@
+@* 12-hour time picker: Hour (1–12) : Minutes, AM/PM. Independent of the browser's regional 24-hour setting.
+   Value is null until an hour is chosen (when AllowEmpty is true). *@
+<div class="time12 @CssClass" role="group" aria-label="@AriaLabel">
+    <select class="form-select form-select-sm t12-hour" aria-label="@($"{AriaLabel} hour")" disabled="@Disabled"
+            value="@(hour?.ToString() ?? "")" @onchange="OnHour">
+        @if (AllowEmpty)
+        {
+            <option value="">--</option>
+        }
+        @for (var h = 1; h <= 12; h++)
+        {
+            var value = h;
+            <option value="@value">@value.ToString("00")</option>
+        }
+    </select>
+    <span class="t12-sep">:</span>
+    <select class="form-select form-select-sm t12-min" aria-label="@($"{AriaLabel} minutes")" disabled="@Disabled"
+            value="@minute" @onchange="OnMinute">
+        @foreach (var m in Minutes)
+        {
+            <option value="@m">@m.ToString("00")</option>
+        }
+    </select>
+    <select class="form-select form-select-sm t12-ampm" aria-label="@($"{AriaLabel} AM or PM")" disabled="@Disabled"
+            value="@(pm ? "PM" : "AM")" @onchange="OnPeriod">
+        <option value="AM">AM</option>
+        <option value="PM">PM</option>
+    </select>
+</div>
+
+@code {
+    [Parameter] public TimeOnly? Value { get; set; }
+    [Parameter] public EventCallback<TimeOnly?> ValueChanged { get; set; }
+    [Parameter] public string AriaLabel { get; set; } = "Time";
+    [Parameter] public bool AllowEmpty { get; set; } = true;
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public string? CssClass { get; set; }
+    /// <summary>Minute step in the dropdown (default 5).</summary>
+    [Parameter] public int MinuteStep { get; set; } = 5;
+
+    private int? hour;
+    private int minute;
+    private bool pm;
+    private TimeOnly? last;
+    private bool initialised;
+
+    /// <summary>Minute options; an existing value that is not on the step is kept selectable.</summary>
+    private IEnumerable<int> Minutes => Enumerable.Range(0, 60 / Math.Max(1, MinuteStep)).Select(i => i * MinuteStep)
+        .Append(minute).Distinct().Order();
+
+    protected override void OnParametersSet()
+    {
+        if (initialised && Value == last) return;
+        initialised = true;
+        last = Value;
+        if (Value is { } t)
+        {
+            pm = t.Hour >= 12;
+            hour = t.Hour % 12 == 0 ? 12 : t.Hour % 12;
+            minute = t.Minute;
+        }
+        else if (!AllowEmpty)
+        {
+            hour = 12; minute = 0; pm = false;
+        }
+        else
+        {
+            hour = null; minute = 0; pm = false;
+        }
+    }
+
+    private Task OnHour(ChangeEventArgs e)
+    {
+        hour = int.TryParse(e.Value?.ToString(), out var h) ? h : null;
+        return Emit();
+    }
+
+    private Task OnMinute(ChangeEventArgs e)
+    {
+        minute = int.TryParse(e.Value?.ToString(), out var m) ? m : 0;
+        return Emit();
+    }
+
+    private Task OnPeriod(ChangeEventArgs e)
+    {
+        pm = e.Value?.ToString() == "PM";
+        return Emit();
+    }
+
+    private async Task Emit()
+    {
+        TimeOnly? value = hour is { } h ? new TimeOnly((h % 12) + (pm ? 12 : 0), minute) : null;
+        if (value is null && !AllowEmpty) return;
+        last = value;
+        await ValueChanged.InvokeAsync(value);
+    }
+}

@@ -93,6 +93,13 @@ public static class FeeRules
     }
 }
 
+public static class TimeText
+{
+    /// <summary>12-hour time with uppercase AM/PM, e.g. "06:00 PM".</summary>
+    public static string Of(TimeOnly t) => t.ToString("hh:mm tt", CultureInfo.InvariantCulture);
+    public static string Of(DateTime d) => d.ToString("dd-MMM-yyyy hh:mm tt", CultureInfo.InvariantCulture);
+}
+
 public static class TimeRangeValue
 {
     private static readonly string[] Formats = ["HH:mm", "HH:mm:ss"];

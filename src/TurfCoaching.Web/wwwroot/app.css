@@ -190,6 +190,11 @@ a, .btn-link { color: var(--brand-2); }
 .inline-label { font-size: .75rem; color: var(--muted); white-space: nowrap; }
 .inline-time { width: 7.25rem; }
 .inline-number { width: 4.5rem; text-align: right; }
-.details-inline { min-width: 37rem; }
 .details-inline > div { flex-wrap: nowrap !important; }
 .details-inline select { max-width: 9.5rem; }
+
+/* 12-hour time picker */
+.time12 { display: inline-flex; align-items: center; gap: .15rem; }
+.time12 .form-select { width: auto; padding-left: .4rem; padding-right: 1.5rem; background-position: right .35rem center; }
+.time12 .t12-sep { color: var(--muted); }
+.details-inline { min-width: 44rem; }

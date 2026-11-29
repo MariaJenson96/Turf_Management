@@ -44,8 +44,8 @@
         <section class="panel inline-form">
             <div class="d-flex flex-wrap gap-2 align-items-end">
                 <div><label class="form-label small mb-0">Date</label><input type="date" class="form-control form-control-sm" @bind="newSession.SessionDate" /></div>
-                <div><label class="form-label small mb-0">Start</label><input type="time" class="form-control form-control-sm" @bind="newSession.StartTime" /></div>
-                <div><label class="form-label small mb-0">End</label><input type="time" class="form-control form-control-sm" @bind="newSession.EndTime" /></div>
+                <div><label class="form-label small mb-0">Start</label><TimePicker12 Value="newSession.StartTime" ValueChanged="v => newSession.StartTime = v ?? newSession.StartTime" AllowEmpty="false" AriaLabel="Start time" /></div>
+                <div><label class="form-label small mb-0">End</label><TimePicker12 @bind-Value="newSession.EndTime" AriaLabel="End time" /></div>
                 <div style="min-width:12rem">
                     <label class="form-label small mb-0">Coach *</label>
                     <select class="form-select form-select-sm" @bind="newSession.CoachId">
@@ -71,7 +71,7 @@
         @foreach (var s in sessions)
         {
             <button class="session-card @(sessionId == s.Id ? "active" : "")" @onclick="() => OpenSession(s.Id)">
-                <div class="fw-semibold">@s.StartTime.ToString("hh:mm tt")@(s.EndTime is { } e ? " – " + e.ToString("hh:mm tt") : "")</div>
+                <div class="fw-semibold">@TimeText.Of(s.StartTime)@(s.EndTime is { } e ? " – " + TimeText.Of(e) : "")</div>
                 <div class="small">@(s.Name ?? s.Activity ?? "Session") · @s.CoachName</div>
                 <div class="small text-muted">@s.Marked/@s.Expected marked · @s.Absent absent</div>
                 <StatusBadge Text="@s.Status.ToString()" />
@@ -184,7 +184,7 @@ else
                     <tbody>
                         @foreach (var r in recordRows)
                         {
-                            <tr><td>@D(r.Date)</td><td>@r.Time.ToString("hh:mm tt")</td><td>@r.Session</td><td>@r.CoachName</td><td class="fw-semibold">@r.StudentName</td><td><StatusBadge Text="@r.Status.ToString()" /></td><td class="small text-muted">@r.MarkedBy</td><td class="small">@r.Remarks</td><td>@if (r.NotificationStatus is not null) { <StatusBadge Text="@r.NotificationStatus" /> }</td></tr>
+                            <tr><td>@D(r.Date)</td><td>@TimeText.Of(r.Time)</td><td>@r.Session</td><td>@r.CoachName</td><td class="fw-semibold">@r.StudentName</td><td><StatusBadge Text="@r.Status.ToString()" /></td><td class="small text-muted">@r.MarkedBy</td><td class="small">@r.Remarks</td><td>@if (r.NotificationStatus is not null) { <StatusBadge Text="@r.NotificationStatus" /> }</td></tr>
                         }
                         @if (!recordRows.Any()) { <tr><td colspan="9" class="text-center text-muted py-3">No data.</td></tr> }
                     </tbody>

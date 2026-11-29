@@ -248,7 +248,7 @@ public class NotificationProcessor(IDbContextFactory<ApplicationDbContext> dbFac
                 ["StudentName"] = n.Student!.StudentName,
                 ["RecipientName"] = n.RecipientType == NotificationRecipient.Guardian ? n.Student.GuardianName ?? "Parent/Guardian" : n.Student.StudentName,
                 ["SessionDate"] = a.Session.SessionDate.ToString("dd-MMM-yyyy"),
-                ["SessionTime"] = a.Session.StartTime.ToString("hh:mm tt"),
+                ["SessionTime"] = TimeText.Of(a.Session.StartTime),
                 ["Activity"] = a.Session.Activity?.Name ?? a.Session.Name ?? "coaching",
                 ["CoachName"] = a.Session.Coach?.CoachName ?? ""
             };

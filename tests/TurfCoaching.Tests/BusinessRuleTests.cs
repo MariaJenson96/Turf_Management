@@ -236,6 +236,14 @@ public class FinancialEntryValidationTests
         else Assert.Contains(errors, e => e.Contains(error));
     }
 
+    [Theory]
+    [InlineData(18, 30, "06:30 PM")]
+    [InlineData(0, 0, "12:00 AM")]
+    [InlineData(12, 5, "12:05 PM")]
+    [InlineData(9, 0, "09:00 AM")]
+    public void Times_display_in_12_hour_format_with_AM_PM(int h, int m, string expected)
+        => Assert.Equal(expected, TimeText.Of(new TimeOnly(h, m)));
+
     [Fact]
     public void Time_range_parses_24_hour_values()
     {

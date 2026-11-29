@@ -64,7 +64,7 @@ public abstract class AppComponentBase : ComponentBase
     protected static string Inr(decimal v) => Domain.Rules.Money.Inr(v);
     protected static string Inr(decimal? v) => v is null ? "" : Domain.Rules.Money.Inr(v.Value);
     protected static string D(DateOnly? d) => d?.ToString("dd-MMM-yyyy") ?? "";
-    protected static string Local(DateTime? utc) => utc is null ? "" : utc.Value.ToLocalTime().ToString("dd-MMM-yyyy hh:mm tt");
+    protected static string Local(DateTime? utc) => utc is null ? "" : Domain.Rules.TimeText.Of(utc.Value.ToLocalTime());
 
     protected static DateOnly Today => DateOnly.FromDateTime(DateTime.Today);
     protected static DateOnly MonthStart => new(Today.Year, Today.Month, 1);
